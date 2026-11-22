@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="dark">
   <title>Fleet manager</title>
   <link rel="preload" href="/static/fonts/chakra-petch-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -22,7 +23,14 @@
       <span>fleet<b>manager</b></span>
     </a>
 
-    <div class="link" role="group" aria-label="Flight controller connection">
+    <nav class="tabs" aria-label="Sections">
+      <a href="#/" data-tab="drones"><span class="silk">01</span>Drones</a>
+      <a href="#/field" data-tab="field"><span class="silk">02</span>Field</a>
+      <a href="#/tools" data-tab="tools"><span class="silk">03</span>Tools</a>
+      <a href="#/links" data-tab="links"><span class="silk">04</span>Links</a>
+    </nav>
+
+    <div class="link" id="detect-bar" role="group" aria-label="Flight controller connection">
       <label class="connector">
         <span class="silk">J1 usb</span>
         <select id="port" title="Serial port of the flight controller"></select>
@@ -52,6 +60,9 @@
   <main id="main" tabindex="-1"></main>
 
   <div id="osd" role="status" aria-live="polite" hidden></div>
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/static/lists.js"></script>
+  <script src="/static/terrain.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

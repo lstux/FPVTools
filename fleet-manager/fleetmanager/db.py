@@ -53,7 +53,45 @@ CREATE TABLE IF NOT EXISTS snapshot (
     info        TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS snapshot_drone ON snapshot(drone_id, id);
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS spot (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    lat        REAL NOT NULL,
+    lon        REAL NOT NULL,
+    notes      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS link_section (
+    id       INTEGER PRIMARY KEY,
+    name     TEXT NOT NULL,
+    icon     TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS link (
+    id          INTEGER PRIMARY KEY,
+    section_id  INTEGER NOT NULL REFERENCES link_section(id) ON DELETE CASCADE,
+    title       TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    position    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS link_section_idx ON link(section_id, position);
+CREATE TABLE IF NOT EXISTS tool (
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT NOT NULL DEFAULT 'online',
+    title       TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    connection  TEXT NOT NULL DEFAULT '',
+    position    INTEGER NOT NULL DEFAULT 0
+);
 """
+
+TOOL_KINDS = ("online", "installed")
 
 # Created for every new drone, to be filled in by hand.
 BASE_COMPONENTS = [
@@ -157,10 +195,161 @@ class Fleet:
         with self._lock:
             self._db.executescript(SCHEMA)
             self._db.commit()
+            self._seed()
 
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+    # ------------------------------------------------------------------ first content
+
+    def _seed(self) -> None:
+        """Fill the Links and Tools tabs once. A ``meta`` flag remembers it, so what you delete stays deleted."""
+        from .seed_data import LINK_SECTIONS, TOOLS
+
+        with self._lock, self._db:
+            if not self._db.execute("SELECT 1 FROM meta WHERE key = 'seeded_links'").fetchone():
+                for i, sec in enumerate(LINK_SECTIONS):
+                    sid = self._db.execute(
+                        "INSERT INTO link_section (name, icon, position) VALUES (?, ?, ?)", (sec["name"], sec["icon"], i)
+                    ).lastrowid
+                    for j, (title, url, desc) in enumerate(sec["links"]):
+                        self._db.execute(
+                            "INSERT INTO link (section_id, title, url, description, position) VALUES (?, ?, ?, ?, ?)",
+                            (sid, title, url, desc, j),
+                        )
+                self._db.execute("INSERT INTO meta (key, value) VALUES ('seeded_links', '1')")
+            if not self._db.execute("SELECT 1 FROM meta WHERE key = 'seeded_tools'").fetchone():
+                for i, (kind, title, url, desc, conn) in enumerate(TOOLS):
+                    self._db.execute(
+                        "INSERT INTO tool (kind, title, url, description, connection, position) VALUES (?, ?, ?, ?, ?, ?)",
+                        (kind, title, url, desc, conn, i),
+                    )
+                self._db.execute("INSERT INTO meta (key, value) VALUES ('seeded_tools', '1')")
+
+    # ------------------------------------------------------------------ flight spots
+
+    def list_spots(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM spot ORDER BY name COLLATE NOCASE, id").fetchall()
+        return [dict(r) for r in rows]
+
+    def get_spot(self, spot_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            r = self._db.execute("SELECT * FROM spot WHERE id = ?", (spot_id,)).fetchone()
+        return dict(r) if r else None
+
+    def add_spot(self, name: str, lat: float, lon: float, notes: str = "") -> Dict[str, Any]:
+        with self._lock, self._db:
+            sid = self._db.execute(
+                "INSERT INTO spot (name, lat, lon, notes, created_at) VALUES (?, ?, ?, ?, ?)",
+                (name, lat, lon, notes, _now()),
+            ).lastrowid
+        return self.get_spot(sid)
+
+    def update_spot(self, spot_id: int, **fields: Any) -> Optional[Dict[str, Any]]:
+        return self._update_fields("spot", spot_id, fields, ("name", "lat", "lon", "notes"), self.get_spot)
+
+    def delete_spot(self, spot_id: int) -> bool:
+        return self._delete("spot", spot_id)
+
+    # ------------------------------------------------------------------ links
+
+    def list_links(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            secs = [dict(r) for r in self._db.execute("SELECT * FROM link_section ORDER BY position, id")]
+            links = [dict(r) for r in self._db.execute("SELECT * FROM link ORDER BY position, id")]
+        by = {s["id"]: s for s in secs}
+        for s in secs:
+            s["links"] = []
+        for l in links:
+            by[l["section_id"]]["links"].append(l)
+        return secs
+
+    def add_section(self, name: str, icon: str = "") -> Dict[str, Any]:
+        with self._lock, self._db:
+            pos = self._db.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM link_section").fetchone()[0]
+            sid = self._db.execute(
+                "INSERT INTO link_section (name, icon, position) VALUES (?, ?, ?)", (name, icon, pos)
+            ).lastrowid
+        return self._section(sid)
+
+    def _section(self, sid: int) -> Optional[Dict[str, Any]]:
+        for s in self.list_links():
+            if s["id"] == sid:
+                return s
+        return None
+
+    def update_section(self, sid: int, **fields: Any) -> Optional[Dict[str, Any]]:
+        return self._update_fields("link_section", sid, fields, ("name", "icon"), self._section)
+
+    def delete_section(self, sid: int) -> bool:
+        return self._delete("link_section", sid)
+
+    def get_link(self, link_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            r = self._db.execute("SELECT * FROM link WHERE id = ?", (link_id,)).fetchone()
+        return dict(r) if r else None
+
+    def add_link(self, section_id: int, title: str, url: str, description: str = "") -> Optional[Dict[str, Any]]:
+        with self._lock, self._db:
+            if not self._db.execute("SELECT 1 FROM link_section WHERE id = ?", (section_id,)).fetchone():
+                return None
+            pos = self._db.execute(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM link WHERE section_id = ?", (section_id,)
+            ).fetchone()[0]
+            lid = self._db.execute(
+                "INSERT INTO link (section_id, title, url, description, position) VALUES (?, ?, ?, ?, ?)",
+                (section_id, title, url, description, pos),
+            ).lastrowid
+        return self.get_link(lid)
+
+    def update_link(self, link_id: int, **fields: Any) -> Optional[Dict[str, Any]]:
+        return self._update_fields("link", link_id, fields, ("title", "url", "description"), self.get_link)
+
+    def delete_link(self, link_id: int) -> bool:
+        return self._delete("link", link_id)
+
+    # ------------------------------------------------------------------ tools
+
+    def list_tools(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM tool ORDER BY position, id").fetchall()
+        return [dict(r) for r in rows]
+
+    def get_tool(self, tool_id: int) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            r = self._db.execute("SELECT * FROM tool WHERE id = ?", (tool_id,)).fetchone()
+        return dict(r) if r else None
+
+    def add_tool(self, kind: str, title: str, url: str, description: str = "", connection: str = "") -> Dict[str, Any]:
+        with self._lock, self._db:
+            pos = self._db.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM tool").fetchone()[0]
+            tid = self._db.execute(
+                "INSERT INTO tool (kind, title, url, description, connection, position) VALUES (?, ?, ?, ?, ?, ?)",
+                (kind, title, url, description, connection, pos),
+            ).lastrowid
+        return self.get_tool(tid)
+
+    def update_tool(self, tool_id: int, **fields: Any) -> Optional[Dict[str, Any]]:
+        return self._update_fields("tool", tool_id, fields, ("kind", "title", "url", "description", "connection"), self.get_tool)
+
+    def delete_tool(self, tool_id: int) -> bool:
+        return self._delete("tool", tool_id)
+
+    # ------------------------------------------------------------------ generic helpers
+
+    def _update_fields(self, table: str, row_id: int, fields: Dict[str, Any], allowed, getter) -> Optional[Dict[str, Any]]:
+        sets = {k: v for k, v in fields.items() if k in allowed and v is not None}
+        with self._lock, self._db:
+            if sets:
+                cols = ", ".join(f"{k} = ?" for k in sets)
+                self._db.execute(f"UPDATE {table} SET {cols} WHERE id = ?", (*sets.values(), row_id))
+        return getter(row_id)
+
+    def _delete(self, table: str, row_id: int) -> bool:
+        with self._lock, self._db:
+            return self._db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,)).rowcount > 0
 
     # ------------------------------------------------------------------ drones
 

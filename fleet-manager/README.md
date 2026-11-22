@@ -77,6 +77,19 @@ The ESC lines are also part of the saved snapshot text, so flashing an ESC creat
 Leaving the CLI makes Betaflight/INAV reboot. Detect on the bench, never while armed or flying. Untick
 "full config" (or use `--no-cli`) to read through MSP only, without a reboot or a snapshot.
 
+## Field, Tools and Links tabs
+
+The top bar has four tabs: **Drones**, **Field**, **Tools**, **Links**.
+
+- **Field**: map (IGN plan, OpenStreetMap or aerial photos) with a draggable pin, "My position", wind / rain / sun
+  (Open-Meteo), ground altitude and drone-restriction zones (IGN, France only), geomagnetic Kp (NOAA). Everything is
+  fetched by your browser, so this tab needs internet; the rest of the app stays offline. Your coordinates never go
+  through the server, except for the **flight spots** you save (name, notes, position), kept in the database.
+  Browsers only give "My position" to https pages or `localhost`: over the LAN, search a place or click the map.
+- **Tools** and **Links**: the lists of the FPVTools site (8 tools, 96 links), copied once into the database
+  (`fleetmanager/seed_data.py`) and then yours: switch **Edit** on to add, change or delete items and sections.
+  What you delete does not come back. Only `http(s)` addresses are accepted.
+
 ## Layout
 
 ```
@@ -85,6 +98,7 @@ fleetmanager/detect.py    port discovery, MSP identity, CLI session
 fleetmanager/db.py        SQLite schema, skeleton, hints, snapshots with de-duplication
 fleetmanager/diffview.py  side-by-side diff for the UI
 fleetmanager/server.py    FastAPI JSON API + static UI (fleetmanager/static/)
+fleetmanager/seed_data.py first content of the Tools and Links tabs
 fleetmanager/esc.py       ESC 4-way interface (read only)
 fleetmanager/simulator.py simulated FC (MSP, CLI, 4-way), used by the tests and --simulate
 tests/                    pytest
@@ -97,6 +111,9 @@ Tests: `pytest` (no hardware needed).
 ArduPilot (MAVLink); BLHeli_32 identification if a reliable marker turns up.
 
 ## Credits
+
+Leaflet (BSD-2-Clause) is bundled in `fleetmanager/static/vendor/leaflet/`. Map data: IGN, OpenStreetMap; weather: Open-Meteo (CC BY 4.0); Kp: NOAA SWPC.
+
 
 Fonts bundled in `fleetmanager/static/fonts/` (the UI works offline): Chakra Petch and JetBrains Mono, both under the
 SIL Open Font License 1.1 (licence files next to them).

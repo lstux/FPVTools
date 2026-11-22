@@ -415,10 +415,21 @@ async function viewDiff(a, b, full = false, calibration = false) {
 }
 
 // ------------------------------------------------------------------ router
+const TABS = { "": "drones", drone: "drones", snapshot: "drones", diff: "drones", field: "field", tools: "tools", links: "links" };
 async function route(opts = {}) {
   const parts = location.hash.replace(/^#\/?/, "").split("/");
+  teardownField(); // frees the map when leaving the Field tab
+  const tab = TABS[parts[0]] || "drones";
+  for (const a of document.querySelectorAll(".tabs a")) {
+    const on = a.dataset.tab === tab;
+    on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  }
+  $("#detect-bar").hidden = tab !== "drones";
   try {
-    if (parts[0] === "drone" && parts[1]) await viewDrone(Number(parts[1]), opts);
+    if (parts[0] === "field") await viewField(Number(parts[1]) || null);
+    else if (parts[0] === "tools") await viewTools();
+    else if (parts[0] === "links") await viewLinks();
+    else if (parts[0] === "drone" && parts[1]) await viewDrone(Number(parts[1]), opts);
     else if (parts[0] === "snapshot" && parts[1]) await viewSnapshot(Number(parts[1]));
     else if (parts[0] === "diff" && parts[2]) await viewDiff(Number(parts[1]), Number(parts[2]));
     else await viewHangar();

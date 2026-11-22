@@ -11,10 +11,10 @@ from typing import Any, Callable, Dict, Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from . import __version__
-from .db import Fleet
+from .db import TOOL_KINDS, Fleet
 from .detect import DetectError, Detection, candidate_ports, scan_port
 from .diffview import side_by_side
 
@@ -53,6 +53,60 @@ class ScanIn(BaseModel):
     port: Optional[str] = "auto"
     cli: bool = True
     esc: bool = False
+
+
+def _clean_name(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    v = v.strip()
+    if not v:
+        raise ValueError("must not be empty")
+    return v
+
+
+def _clean_url(v: Optional[str]) -> Optional[str]:
+    """Only http(s) links: a ``javascript:`` address typed here would run when clicked."""
+    v = _clean_name(v)
+    if v is not None and not v.lower().startswith(("http://", "https://")):
+        raise ValueError("the address must start with http:// or https://")
+    return v
+
+
+class SpotIn(BaseModel):
+    name: Optional[str] = Field(None, max_length=120)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    notes: Optional[str] = Field(None, max_length=4000)
+
+    _name = field_validator("name")(_clean_name)
+
+
+class SectionIn(BaseModel):
+    name: Optional[str] = Field(None, max_length=80)
+    icon: Optional[str] = Field(None, max_length=8)
+
+    _name = field_validator("name")(_clean_name)
+
+
+class LinkIn(BaseModel):
+    title: Optional[str] = Field(None, max_length=120)
+    url: Optional[str] = Field(None, max_length=1000)
+    description: Optional[str] = Field(None, max_length=400)
+
+    _title = field_validator("title")(_clean_name)
+    _url = field_validator("url")(_clean_url)
+
+
+class ToolIn(LinkIn):
+    kind: Optional[str] = None
+    connection: Optional[str] = Field(None, max_length=40)
+
+    @field_validator("kind")
+    @classmethod
+    def _kind(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in TOOL_KINDS:
+            raise ValueError(f"kind must be one of {', '.join(TOOL_KINDS)}")
+        return v
 
 
 def _looks_like(kind: str, data: bytes) -> bool:
@@ -222,5 +276,95 @@ def create_app(fleet: Fleet, photos_dir: Path, scanner: Scanner = scan_port, sim
     def delete_snapshot(snapshot_id: int) -> None:
         if not fleet.delete_snapshot(snapshot_id):
             raise HTTPException(404, "unknown snapshot")
+
+    # ------------------------------------------------------------- flight spots
+
+    @app.get("/api/spots")
+    def list_spots() -> Any:
+        return fleet.list_spots()
+
+    @app.post("/api/spots", status_code=201)
+    def create_spot(body: SpotIn) -> Dict[str, Any]:
+        if not body.name or body.lat is None or body.lon is None:
+            raise HTTPException(422, "name, lat and lon are required")
+        return fleet.add_spot(body.name, body.lat, body.lon, body.notes or "")
+
+    @app.patch("/api/spots/{spot_id}")
+    def update_spot(spot_id: int, body: SpotIn) -> Dict[str, Any]:
+        if fleet.get_spot(spot_id) is None:
+            raise HTTPException(404, "unknown spot")
+        return fleet.update_spot(spot_id, **body.model_dump())
+
+    @app.delete("/api/spots/{spot_id}", status_code=204)
+    def delete_spot(spot_id: int) -> None:
+        if not fleet.delete_spot(spot_id):
+            raise HTTPException(404, "unknown spot")
+
+    # ------------------------------------------------------------- links
+
+    @app.get("/api/links")
+    def list_links() -> Any:
+        return fleet.list_links()
+
+    @app.post("/api/link-sections", status_code=201)
+    def create_section(body: SectionIn) -> Dict[str, Any]:
+        if not body.name:
+            raise HTTPException(422, "name is required")
+        return fleet.add_section(body.name, body.icon or "")
+
+    @app.patch("/api/link-sections/{section_id}")
+    def update_section(section_id: int, body: SectionIn) -> Dict[str, Any]:
+        sec = fleet.update_section(section_id, **body.model_dump())
+        if sec is None:
+            raise HTTPException(404, "unknown section")
+        return sec
+
+    @app.delete("/api/link-sections/{section_id}", status_code=204)
+    def delete_section(section_id: int) -> None:
+        if not fleet.delete_section(section_id):
+            raise HTTPException(404, "unknown section")
+
+    @app.post("/api/link-sections/{section_id}/links", status_code=201)
+    def create_link(section_id: int, body: LinkIn) -> Dict[str, Any]:
+        if not body.title or not body.url:
+            raise HTTPException(422, "title and url are required")
+        link = fleet.add_link(section_id, body.title, body.url, body.description or "")
+        if link is None:
+            raise HTTPException(404, "unknown section")
+        return link
+
+    @app.patch("/api/links/{link_id}")
+    def update_link(link_id: int, body: LinkIn) -> Dict[str, Any]:
+        if fleet.get_link(link_id) is None:
+            raise HTTPException(404, "unknown link")
+        return fleet.update_link(link_id, **body.model_dump())
+
+    @app.delete("/api/links/{link_id}", status_code=204)
+    def delete_link(link_id: int) -> None:
+        if not fleet.delete_link(link_id):
+            raise HTTPException(404, "unknown link")
+
+    # ------------------------------------------------------------- tools
+
+    @app.get("/api/tools")
+    def list_tools() -> Any:
+        return fleet.list_tools()
+
+    @app.post("/api/tools", status_code=201)
+    def create_tool(body: ToolIn) -> Dict[str, Any]:
+        if not body.title or not body.url:
+            raise HTTPException(422, "title and url are required")
+        return fleet.add_tool(body.kind or "online", body.title, body.url, body.description or "", body.connection or "")
+
+    @app.patch("/api/tools/{tool_id}")
+    def update_tool(tool_id: int, body: ToolIn) -> Dict[str, Any]:
+        if fleet.get_tool(tool_id) is None:
+            raise HTTPException(404, "unknown tool")
+        return fleet.update_tool(tool_id, **body.model_dump())
+
+    @app.delete("/api/tools/{tool_id}", status_code=204)
+    def delete_tool(tool_id: int) -> None:
+        if not fleet.delete_tool(tool_id):
+            raise HTTPException(404, "unknown tool")
 
     return app
