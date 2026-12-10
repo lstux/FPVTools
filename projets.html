@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="kiosk.js"></script>
+<title>FPV · projets</title>
+<meta name="description" content="Description des projets du dépôt FPVTools : esp-tracker, fleet-manager, installateur d'outils, pages web.">
+<meta name="theme-color" content="#f7f5ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0c22" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b4bff'/%3E%3Cstop offset='1' stop-color='%23e63b97'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url%28%23g%29'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M22 22l20 20M42 22L22 42'/%3E%3Ccircle cx='19' cy='19' r='6'/%3E%3Ccircle cx='45' cy='19' r='6'/%3E%3Ccircle cx='19' cy='45' r='6'/%3E%3Ccircle cx='45' cy='45' r='6'/%3E%3C/g%3E%3Crect x='27' y='27' width='10' height='10' rx='3' fill='%23fff'/%3E%3C/svg%3E">
+<!--
+  Page autonome : tout le style et le script sont dans ce fichier, rien n'est chargé depuis l'extérieur.
+  Les variables de couleur et de rayon (--bg, --card, --ac, --grad…) sont celles de WebApps/code/common.css :
+  pour l'intégrer à WebApps, supprimer le bloc « Variables » ci-dessous et ajouter <link rel="stylesheet" href="common.css">.
+  Pensée pour les petits écrans (à partir de 240 px de large, écran tactile de kiosque) comme pour les grands.
+-->
+<style>
+/* Variables (identiques à common.css) ----------------------------------- */
+:root{
+  color-scheme:light;
+  --bg:#f7f5ff; --card:#ffffff; --card2:#efecfc; --fg:#1b1736; --mut:#6b6690; --mut2:#b3aed3; --line:#e5e1f6;
+  --ac:#5b4bff; --ac2:#e63b97; --ac3:#ffb020; --on-ac:#ffffff;
+  --glass:#f7f5ffd9; --shadow:0 1px 2px #2b1f8a14,0 8px 24px #2b1f8a14;
+  --ac-soft:color-mix(in srgb,var(--ac) 14%,var(--card));
+  --hover:color-mix(in srgb,var(--fg) 7%,transparent);
+  --grad:linear-gradient(135deg,var(--ac),var(--ac2));
+  --r-s:12px; --r-m:14px; --r-l:20px;
+  --f-ui:ui-rounded,"SF Pro Rounded",Nunito,"Varela Round",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  accent-color:var(--ac);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0f0c22; --card:#1a1633; --card2:#262048; --fg:#f2efff; --mut:#a29ccb; --mut2:#544d78; --line:#2f2858;
+    --ac:#8f7dff; --ac2:#ff6fb5; --ac3:#ffc247; --on-ac:#150b33;
+    --glass:#0f0c22d9; --shadow:0 1px 2px #0007,0 10px 28px #0005;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f0c22; --card:#1a1633; --card2:#262048; --fg:#f2efff; --mut:#a29ccb; --mut2:#544d78; --line:#2f2858;
+  --ac:#8f7dff; --ac2:#ff6fb5; --ac3:#ffc247; --on-ac:#150b33;
+  --glass:#0f0c22d9; --shadow:0 1px 2px #0007,0 10px 28px #0005;
+}
+
+/* Base --------------------------------------------------------------------- */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; color:var(--fg); font:16px/1.45 var(--f-ui);
+  background:
+    radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb,var(--ac) 14%,transparent), transparent 70%),
+    radial-gradient(50rem 28rem at -10% 10%, color-mix(in srgb,var(--ac2) 10%,transparent), transparent 70%),
+    var(--bg);
+  background-attachment:fixed;
+}
+.wrap{max-width:74rem; margin:0 auto; padding:0 clamp(.6rem,3vw,1.6rem) 3rem}
+
+/* Barre du haut ------------------------------------------------------------ */
+.topbar{position:sticky; top:0; z-index:5; background:var(--glass); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-bottom:1px solid var(--line)}
+.topbar-in{max-width:74rem; margin:0 auto; padding:.6rem clamp(.6rem,3vw,1.6rem); display:flex; align-items:center; gap:.6rem}
+.brand{flex:1; min-width:0; margin:0; font-size:1.2rem; font-weight:800; letter-spacing:-.01em; line-height:1.15}
+.brand>span:first-child{background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent}
+.subtitle{display:block; color:var(--mut); font-size:.78rem; font-weight:600; letter-spacing:0}
+.pill{flex:none; display:inline-flex; align-items:center; min-height:2.75rem; padding:0 1rem; border-radius:999px; background:var(--card2); color:var(--fg); text-decoration:none; font-weight:800; font-size:.9rem}
+.pill:hover{background:var(--hover)}
+.iconbtn{flex:none; width:2.75rem; height:2.75rem; border:0; border-radius:50%; background:var(--card2); color:var(--fg); font:inherit; font-size:1.1rem; cursor:pointer}
+.iconbtn:hover{background:var(--hover)}
+
+/* Navigation par pastilles -------------------------------------------------- */
+.chips{display:flex; flex-wrap:wrap; gap:.4rem; padding:.9rem 0 .3rem}
+.chips a{display:inline-block; padding:.5rem .85rem; border-radius:999px; background:var(--card); border:1px solid var(--line); color:var(--fg); text-decoration:none; font-size:.86rem; font-weight:700}
+.chips a:hover{border-color:var(--ac); background:var(--ac-soft)}
+.intro{margin:.2rem 0 .4rem; color:var(--mut); font-size:.92rem}
+
+/* Sections repliables ------------------------------------------------------- */
+details.cat{margin:.8rem 0; background:var(--card); border:1px solid var(--line); border-radius:var(--r-l); box-shadow:var(--shadow); scroll-margin-top:4.5rem}
+details.cat>summary{display:flex; align-items:center; gap:.6rem; padding:.85rem 1rem; min-height:3rem; cursor:pointer; list-style:none; font-weight:800; font-size:1.05rem}
+details.cat>summary::-webkit-details-marker{display:none}
+details.cat>summary::after{content:"›"; margin-left:auto; color:var(--mut); font-size:1.5rem; line-height:1; transition:transform .2s}
+details.cat[open]>summary::after{transform:rotate(90deg)}
+.ic{flex:none; width:1.8rem; text-align:center}
+.nm{min-width:0}
+.n{flex:none; padding:.05rem .5rem; border-radius:999px; background:var(--ac-soft); color:var(--ac); font-size:.78rem; font-weight:800}
+
+/* Liens ---------------------------------------------------------------------- */
+.links{list-style:none; margin:0; padding:0 .8rem .9rem; display:grid; gap:.5rem; grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))}
+.lk{display:block; height:100%; min-height:2.75rem; padding:.65rem .8rem; border-radius:var(--r-m); background:var(--card2); border:1px solid transparent; color:var(--fg); text-decoration:none}
+.lk:hover{border-color:var(--ac); background:var(--ac-soft)}
+.lk:focus-visible,.chips a:focus-visible,summary:focus-visible,.iconbtn:focus-visible{outline:3px solid var(--ac); outline-offset:2px}
+.lk .t{display:block; font-weight:700; overflow-wrap:anywhere}
+.lk .t::after{content:" ↗"; color:var(--ac); font-weight:600}
+.lk .d{display:block; margin-top:.1rem; color:var(--mut); font-size:.86rem; line-height:1.35}
+.lk .h{display:block; margin-top:.2rem; color:var(--mut2); font:.72rem var(--f-mono); overflow-wrap:anywhere}
+
+footer{margin-top:1.4rem; color:var(--mut); font-size:.8rem; text-align:center}
+footer code{font-family:var(--f-mono)}
+
+@media (max-width:360px){
+  .pill{padding:0 .6rem; font-size:.82rem}
+  .topbar-in{gap:.4rem}
+  body{font-size:15px}
+  .subtitle{display:none}
+  .chips a{padding:.45rem .7rem}
+  .links{padding:0 .5rem .6rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.topbar,.chips{display:none} details.cat{box-shadow:none} details.cat:not([open])>*:not(summary){display:block}}
+
+/* Outils -------------------------------------------------------------------- */
+.status{margin:.8rem 0 .2rem; padding:.7rem .9rem; border-radius:var(--r-m); border:1px solid var(--line); background:var(--card); font-size:.9rem}
+.status strong{font-weight:800}
+.status.ok{border-color:color-mix(in srgb,#2fb36b 55%,var(--line))}
+.status.ko{border-color:color-mix(in srgb,var(--ac2) 60%,var(--line)); background:color-mix(in srgb,var(--ac2) 8%,var(--card))}
+.status ul{margin:.3rem 0 0; padding-left:1.1rem; color:var(--mut)}
+.tag{display:inline-block; margin:.35rem .3rem 0 0; padding:.05rem .5rem; border-radius:999px; background:var(--ac-soft); color:var(--ac); font-size:.72rem; font-weight:800}
+
+/* Projets, flasher ------------------------------------------------------------ */
+.lk.in .t::after{content:" →"}
+.lk .st{display:inline-block; margin-left:.4rem; padding:0 .45rem; border-radius:999px; background:color-mix(in srgb,var(--ac3) 25%,var(--card)); color:var(--fg); font-size:.68rem; font-weight:800; vertical-align:middle}
+.sec p{margin:.1rem 1rem .6rem; color:var(--mut); font-size:.92rem}
+.sec p code,.box code,li code{font-family:var(--f-mono); font-size:.88em}
+.boards{list-style:none; margin:0; padding:0 .8rem .9rem; display:grid; gap:.5rem; grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))}
+label.bd{position:relative; display:block; height:100%; padding:.65rem .8rem; border-radius:var(--r-m); background:var(--card2); border:2px solid transparent; cursor:pointer}
+label.bd:hover{border-color:var(--mut2)}
+label.bd:has(input:checked){border-color:var(--ac); background:var(--ac-soft)}
+label.bd:has(input:focus-visible){outline:3px solid var(--ac); outline-offset:2px}
+label.bd input{position:absolute; opacity:0; pointer-events:none}
+label.bd .t{display:block; font-weight:800}
+label.bd .d{display:block; margin-top:.1rem; color:var(--mut); font-size:.86rem; line-height:1.35}
+label.bd .h{display:block; margin-top:.25rem; color:var(--mut2); font:.72rem var(--f-mono)}
+.box{margin:.8rem 0; padding:.8rem 1rem; border-radius:var(--r-m); border:1px solid var(--line); background:var(--card); font-size:.92rem}
+.box h2{margin:0 0 .3rem; font-size:1rem}
+.box ul,.box ol{margin:.3rem 0 0; padding-left:1.2rem}
+.box li{margin:.2rem 0}
+.box.warn{border-color:color-mix(in srgb,var(--ac3) 60%,var(--line))}
+.go{display:flex; flex-wrap:wrap; align-items:center; gap:.8rem; margin:.8rem 0}
+.btn{min-height:3rem; padding:.6rem 1.4rem; border:0; border-radius:999px; background:var(--grad); color:var(--on-ac); font:inherit; font-weight:800; font-size:1rem; cursor:pointer}
+.btn:disabled{opacity:.5; cursor:not-allowed}
+.btn:focus-visible{outline:3px solid var(--ac); outline-offset:3px}
+.meta{color:var(--mut); font-size:.85rem}
+table.pins{border-collapse:collapse; margin:.4rem 0 0; font-size:.86rem}
+table.pins th,table.pins td{padding:.2rem .7rem .2rem 0; text-align:left; border-bottom:1px solid var(--line)}
+table.pins th{color:var(--mut); font-weight:700}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <h1 class="brand"><span>FPV · projets</span><span class="subtitle">Ce que contient le dépôt</span></h1>
+    <a class="pill" href="./">Terrain</a>
+    <a class="pill" href="flasher.html">Flasher</a>
+    <a class="pill" href="outils.html">Outils</a>
+    <button class="iconbtn" id="theme" type="button" aria-label="Thème : automatique" title="Thème : automatique">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="intro">FPVTools réunit quelques outils pour les drones FPV. Les pages web de ce site sont publiées ici ; le reste s'installe depuis le dépôt.</p>
+  <div class="status" id="status" role="status">Le dépôt est en cours de refonte : le code est testé sur PC, mais <strong>rien n'a encore tourné sur du vrai matériel</strong>.</div>
+
+  <details class="cat sec" id="site" open>
+    <summary><span class="ic" aria-hidden="true">🌐</span><span class="nm">Ce site</span><span class="n">4</span></summary>
+    <p>Des pages qui tournent dans le navigateur, sans compte ni serveur.</p>
+    <ul class="links">
+      <li><a class="lk in" href="./"><span class="t">Terrain</span><span class="d">Carte, météo, vent, restrictions de vol, soleil, altitude et activité géomagnétique à l'endroit choisi</span><span class="h">index.html</span></a></li>
+      <li><a class="lk in" href="liens.html"><span class="t">Liens utiles</span><span class="d">Réglementation, météo, cartes, communautés</span><span class="h">liens.html</span></a></li>
+      <li><a class="lk in" href="outils.html"><span class="t">Outils</span><span class="d">Betaflight, ESC, Blackbox, ExpressLRS… depuis le navigateur</span><span class="h">outils.html</span></a></li>
+      <li><a class="lk in" href="flasher.html"><span class="t">Flasher le tracker</span><span class="d">Installer le firmware esp-tracker sur un ESP32 depuis le navigateur, sans rien installer</span><span class="h">flasher.html</span></a></li>
+    </ul>
+  </details>
+
+  <details class="cat sec" id="projets" open>
+    <summary><span class="ic" aria-hidden="true">🧰</span><span class="nm">Projets du dépôt</span><span class="n">4</span></summary>
+    <ul class="links">
+      <li><a class="lk" href="https://github.com/lstux/FPVTools/tree/main/esp-tracker"><span class="t">esp-tracker<span class="st">à tester</span></span><span class="d">Un ESP32 reçoit la télémétrie ExpressLRS (GPS compris) par le Backpack de la radio et pilote un antenna tracker pan/tilt. Capteurs en option (GPS, boussole, baro) et petit écran sur le LilyGO TTGO TS. Une application web en cockpit affiche la vidéo des lunettes avec un HUD, la carte, la télémétrie et la météo de vol.</span><span class="h">esp-tracker/ · firmware C++ (PlatformIO) + backend Python</span></a></li>
+      <li><a class="lk" href="https://github.com/lstux/FPVTools/tree/main/fleet-manager"><span class="t">fleet-manager<span class="st">à tester</span></span><span class="d">Le catalogue de tes drones : branche un contrôleur de vol Betaflight ou INAV, la fiche se pré-remplit (firmware, carte, capteurs, récepteur, VTX) et tu la complètes. L'historique des configurations garde chaque changement, à comparer côte à côte.</span><span class="h">fleet-manager/ · application web Python</span></a></li>
+      <li><a class="lk" href="https://github.com/lstux/FPVTools/blob/main/ghrelease-install"><span class="t">ghrelease-install</span><span class="d">Installe, met à jour, vérifie ou retire un programme publié dans les releases GitHub (zip, tar, AppImage ou binaire). Plusieurs versions côte à côte, empreinte sha256 vérifiée.</span><span class="h">ghrelease-install · script shell</span></a></li>
+      <li><a class="lk" href="https://github.com/lstux/FPVTools/tree/main/tools"><span class="t">fpvtools.sh</span><span class="d">L'installateur de configurateurs : Betaflight, INAV, EmuFlight, ExpressLRS, EdgeTX, Gyroflow… une petite configuration par outil dans tools/.</span><span class="h">fpvtools.sh + tools/ · script shell</span></a></li>
+    </ul>
+  </details>
+
+  <details class="cat sec" id="autres" open>
+    <summary><span class="ic" aria-hidden="true">🍓</span><span class="nm">Ailleurs</span><span class="n">1</span></summary>
+    <ul class="links">
+      <li><a class="lk" href="https://github.com/lstux/gen2install"><span class="t">gen2install<span class="st">à tester</span></span><span class="d">Prépare une image DietPi pour Raspberry Pi 3B avec écran tactile. L'option <code>-G on</code> en fait une station sol esp-tracker en mode kiosque.</span><span class="h">github.com/lstux/gen2install</span></a></li>
+    </ul>
+  </details>
+
+  <footer>
+    Code et documentation : <a href="https://github.com/lstux/FPVTools">github.com/lstux/FPVTools</a>.
+    Le firmware publié est recompilé à chaque mise à jour de la branche principale.
+  </footer>
+</main>
+
+<script>
+(function(){
+  var root=document.documentElement, KEY="fpv-links-theme";
+  function load(){try{return localStorage.getItem(KEY)}catch(e){return null}}
+  function save(v){try{if(v)localStorage.setItem(KEY,v);else localStorage.removeItem(KEY)}catch(e){}}
+
+  /* Thème : automatique (système) -> sombre -> clair */
+  var btn=document.getElementById("theme");
+  var names={"":"automatique",dark:"sombre",light:"clair"};
+  function paint(){
+    var cur=root.getAttribute("data-theme")||"";
+    var txt="Thème : "+names[cur];
+    btn.setAttribute("aria-label",txt); btn.title=txt;
+    btn.textContent=cur==="dark"?"☾":cur==="light"?"☀":"◐";
+  }
+  var saved=load(); if(saved==="dark"||saved==="light") root.setAttribute("data-theme",saved);
+  btn.addEventListener("click",function(){
+    var cur=root.getAttribute("data-theme")||"";
+    var next=cur===""?"dark":cur==="dark"?"light":"";
+    if(next)root.setAttribute("data-theme",next); else root.removeAttribute("data-theme");
+    save(next); paint();
+  });
+  paint();
+
+})();
+</script>
+</body>
+</html>

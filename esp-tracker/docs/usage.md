@@ -109,7 +109,12 @@ picture is shifted by a few pixels or the colours are wrong, try `-DTFT_TAB=INIT
 
 ## 3. Flash the firmware
 
-Install [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`), then from `firmware/`:
+**From the browser, nothing to install:** the project web site has a flasher page (`flasher.html`, built from `main` by
+GitHub Actions) that writes a pre-built image with [ESP Web Tools](https://esphome.github.io/esp-web-tools/). It needs
+Chrome, Edge or Opera (WebSerial). The pin assignments are the ones of `platformio.ini`; if your wiring differs, build
+yourself as below.
+
+**Or build it yourself.** Install [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`), then from `firmware/`:
 
 ```sh
 pio run -e esp32c3 -t upload      # ESP32-C3

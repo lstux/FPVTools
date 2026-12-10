@@ -56,6 +56,17 @@ Removed: `blheli` and `jesc` configurators (unmaintained since 2021) and the Bet
 release anymore, use the web app). Adding a tool = adding a `tools/<name>.conf` (`REPO`, `NAME`, `BIN`, optional `ASSET`).
 
 
+# Web site (GitHub Pages)
+
+The pages at the root (`index.html` field weather map, `liens.html`, `outils.html`, `projets.html` description of the
+projects, `flasher.html` browser flasher for the esp-tracker firmware) are published by
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml): it runs the tests, builds the four firmware environments
+with PlatformIO, turns them into flashable images with their [ESP Web Tools](https://github.com/esphome/esp-web-tools)
+manifests (`.github/pages/`) and deploys everything on every push to `main`. One-time setting in the repository:
+*Settings → Pages → Source: GitHub Actions*. On a pull request the site is built but not deployed.
+`.github/pages/build-site.sh <out> [firmware dir]` assembles it locally.
+
+
 # ESP-NOW antenna tracker / ground station
 
 [`esp-tracker/`](esp-tracker) is not an installable configurator but a small project of its own: an ESP32 receives
