@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>esp-tracker : test navigateur / tablette</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 0; padding: 12px; background: #10151a; color: #dfe6ea; max-width: 760px; }
+  h1 { font-size: 1.2rem; margin: 0 0 4px; }
+  h2 { font-size: 1rem; margin: 18px 0 6px; color: #7fd1ff; }
+  p, small { color: #9fb0ba; }
+  button { font: inherit; padding: 10px 14px; margin: 3px 6px 3px 0; border-radius: 8px; border: 1px solid #3a4a56; background: #1c2832; color: inherit; }
+  button:active { background: #2a3c4a; }
+  pre { background: #0a0e12; border: 1px solid #26323b; border-radius: 8px; padding: 8px; margin: 6px 0; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; font-size: 13px; }
+  video { width: 100%; background: #000; border-radius: 8px; margin-top: 6px; }
+  .ok { color: #5ee08a; } .ko { color: #ff7b6b; } .na { color: #e6c14d; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 4px 6px; border-bottom: 1px solid #26323b; }
+  select { font: inherit; padding: 8px; background: #1c2832; color: inherit; border: 1px solid #3a4a56; border-radius: 8px; max-width: 100%; }
+</style>
+</head>
+<body>
+<h1>esp-tracker : test tablette</h1>
+<p>Ouvre cette page dans <b>Chrome</b> sur la tablette, puis fais chaque test. À la fin, « Copier le rapport » et colle-le dans la conversation.</p>
+
+<h2>1. Environnement</h2>
+<table id="env"></table>
+
+<h2>2. Port série USB (tracker)</h2>
+<small>Branche l'ESP en USB (câble OTG). Le tracker parle en 115200, une ligne JSON par événement.</small><br>
+<button id="serBtn">Choisir le port série</button>
+<button id="serStat" disabled>Envoyer « stat »</button>
+<button id="serClose" disabled>Fermer</button>
+<pre id="serOut">(rien)</pre>
+
+<h2>3. WebUSB (autre appareil USB)</h2>
+<small>Teste si le navigateur voit un périphérique USB quelconque (hub, ESP, dongle).</small><br>
+<button id="usbBtn">Choisir un périphérique USB</button>
+<pre id="usbOut">(rien)</pre>
+
+<h2>4. Bluetooth (BLE)</h2>
+<small>Cherche un appareil BLE proche (ton téléphone, une enceinte…). Sert juste à vérifier que Web Bluetooth marche.</small><br>
+<button id="btBtn">Chercher un appareil BLE</button>
+<pre id="btOut">(rien)</pre>
+
+<h2>5. Caméra / dongle HDMI (UVC)</h2>
+<small>Branche le dongle sur le VRX allumé. Autorise la caméra, puis choisis le dongle dans la liste.</small><br>
+<button id="camBtn">Lister les caméras</button>
+<select id="camSel"></select>
+<button id="camStart">Démarrer</button>
+<button id="camStop">Arrêter</button>
+<pre id="camOut">(rien)</pre>
+<video id="vid" autoplay playsinline muted></video>
+
+<h2>Rapport</h2>
+<button id="repBtn">Copier le rapport</button>
+<pre id="rep"></pre>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const report = {};
+const log = (el, t) => { el.textContent += (el.textContent === "(rien)" ? "" : "\n") + t; el.scrollTop = el.scrollHeight; };
+const clear = el => { el.textContent = ""; };
+const errStr = e => (e && e.name ? e.name + ": " : "") + (e && e.message ? e.message : e);
+
+// ---- 1. environnement
+(function () {
+  const rows = [
+    ["Contexte sécurisé", window.isSecureContext],
+    ["Web Serial (navigator.serial)", "serial" in navigator],
+    ["WebUSB (navigator.usb)", "usb" in navigator],
+    ["Web Bluetooth (navigator.bluetooth)", "bluetooth" in navigator],
+    ["Caméra (getUserMedia)", !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)],
+    ["Service worker (PWA hors ligne)", "serviceWorker" in navigator],
+    ["Wake Lock (écran toujours allumé)", "wakeLock" in navigator],
+  ];
+  const t = $("env");
+  rows.forEach(([k, v]) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td></td><td></td>";
+    tr.children[0].textContent = k;
+    tr.children[1].textContent = v ? "oui" : "NON";
+    tr.children[1].className = v ? "ok" : "ko";
+    t.appendChild(tr);
+    report[k] = v ? "oui" : "NON";
+  });
+  report["Navigateur"] = navigator.userAgent;
+  const tr = document.createElement("tr");
+  tr.innerHTML = "<td>Navigateur</td><td></td>";
+  tr.children[1].textContent = navigator.userAgent;
+  tr.children[1].style.fontSize = "12px";
+  t.appendChild(tr);
+})();
+
+// ---- 2. série
+let port = null, reader = null, keepReading = false;
+$("serBtn").onclick = async () => {
+  clear($("serOut"));
+  if (!("serial" in navigator)) { log($("serOut"), "Web Serial indisponible dans ce navigateur."); report["Série"] = "indisponible"; return; }
+  try {
+    port = await navigator.serial.requestPort();
+    const info = port.getInfo();
+    log($("serOut"), "Port choisi : vendor 0x" + (info.usbVendorId || 0).toString(16) + " product 0x" + (info.usbProductId || 0).toString(16));
+    await port.open({ baudRate: 115200 });
+    log($("serOut"), "Ouvert à 115200 bauds.");
+    $("serStat").disabled = false; $("serClose").disabled = false;
+    keepReading = true;
+    let lines = 0, buf = "";
+    const dec = new TextDecoder();
+    (async () => {
+      while (port.readable && keepReading) {
+        reader = port.readable.getReader();
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let i;
+            while ((i = buf.indexOf("\n")) >= 0) {
+              const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+              if (!line) continue;
+              lines++;
+              if (lines <= 40) log($("serOut"), line.slice(0, 200));
+              report["Série"] = "ok, " + lines + " lignes reçues";
+            }
+          }
+        } catch (e) { log($("serOut"), "Lecture : " + errStr(e)); }
+        finally { reader.releaseLock(); }
+      }
+    })();
+    report["Série"] = "ouvert, en attente de données";
+  } catch (e) { log($("serOut"), "Erreur : " + errStr(e)); report["Série"] = "erreur " + errStr(e); }
+};
+$("serStat").onclick = async () => {
+  if (!port || !port.writable) return;
+  const w = port.writable.getWriter();
+  await w.write(new TextEncoder().encode("stat\n"));
+  w.releaseLock();
+  log($("serOut"), "> stat");
+};
+$("serClose").onclick = async () => {
+  keepReading = false;
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { if (port) await port.close(); } catch (e) {}
+  $("serStat").disabled = true; $("serClose").disabled = true;
+  log($("serOut"), "Fermé.");
+};
+
+// ---- 3. WebUSB
+$("usbBtn").onclick = async () => {
+  clear($("usbOut"));
+  if (!("usb" in navigator)) { log($("usbOut"), "WebUSB indisponible."); report["WebUSB"] = "indisponible"; return; }
+  try {
+    const d = await navigator.usb.requestDevice({ filters: [] });
+    log($("usbOut"), "Trouvé : " + (d.productName || "?") + " (" + (d.manufacturerName || "?") +
+      ") vendor 0x" + d.vendorId.toString(16) + " product 0x" + d.productId.toString(16));
+    report["WebUSB"] = "ok : " + (d.productName || "?");
+  } catch (e) { log($("usbOut"), "Erreur : " + errStr(e)); report["WebUSB"] = "erreur " + errStr(e); }
+};
+
+// ---- 4. Bluetooth
+$("btBtn").onclick = async () => {
+  clear($("btOut"));
+  if (!("bluetooth" in navigator)) { log($("btOut"), "Web Bluetooth indisponible."); report["Bluetooth"] = "indisponible"; return; }
+  try {
+    const d = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+    log($("btOut"), "Trouvé : " + (d.name || "(sans nom)") + " id " + d.id);
+    report["Bluetooth"] = "ok : " + (d.name || "(sans nom)");
+  } catch (e) { log($("btOut"), "Erreur : " + errStr(e)); report["Bluetooth"] = "erreur " + errStr(e); }
+};
+
+// ---- 5. caméra
+let stream = null;
+async function listCams() {
+  clear($("camOut"));
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { log($("camOut"), "getUserMedia indisponible."); report["Caméra"] = "indisponible"; return; }
+  try {
+    const tmp = await navigator.mediaDevices.getUserMedia({ video: true });
+    tmp.getTracks().forEach(t => t.stop());
+  } catch (e) { log($("camOut"), "Permission : " + errStr(e)); report["Caméra"] = "erreur " + errStr(e); return; }
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const sel = $("camSel"); sel.innerHTML = "";
+  devs.forEach((d, i) => {
+    const o = document.createElement("option");
+    o.value = d.deviceId; o.textContent = d.label || ("caméra " + i);
+    sel.appendChild(o);
+    log($("camOut"), (i + 1) + ". " + (d.label || "(sans nom)"));
+  });
+  report["Caméras listées"] = devs.map(d => d.label || "?").join(" | ") || "aucune";
+  if (devs.length < 2) log($("camOut"), "Une seule caméra visible : le dongle n'apparaît peut-être pas (ou pas branché).");
+}
+$("camBtn").onclick = listCams;
+$("camStart").onclick = async () => {
+  if ($("camSel").value === "") return;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const tries = [{ width: 1920, height: 1080, frameRate: 60 }, { width: 1280, height: 720, frameRate: 60 }, { width: 1280, height: 720, frameRate: 30 }, {}];
+  for (const c of tries) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ deviceId: { exact: $("camSel").value } }, c) });
+      $("vid").srcObject = stream;
+      const s = stream.getVideoTracks()[0].getSettings();
+      const txt = "Flux : " + s.width + "x" + s.height + " @ " + (s.frameRate || "?") + " fps";
+      log($("camOut"), txt);
+      report["Flux vidéo"] = $("camSel").selectedOptions[0].textContent + " : " + txt;
+      return;
+    } catch (e) { log($("camOut"), "Essai " + JSON.stringify(c) + " : " + errStr(e)); }
+  }
+  report["Flux vidéo"] = "échec";
+};
+$("camStop").onclick = () => { if (stream) stream.getTracks().forEach(t => t.stop()); $("vid").srcObject = null; };
+
+// ---- rapport
+$("repBtn").onclick = async () => {
+  const txt = Object.entries(report).map(([k, v]) => k + " : " + v).join("\n");
+  $("rep").textContent = txt;
+  try { await navigator.clipboard.writeText(txt); } catch (e) { /* sélection manuelle */ }
+};
+</script>
+</body>
+</html>
