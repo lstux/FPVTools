@@ -1,0 +1,116 @@
+# Site GitHub Pages : pages du dépôt, page « Projets » et flasher ESP Web Tools du firmware esp-tracker.
+# Réglage à faire une fois dans le dépôt : Settings → Pages → Source : « GitHub Actions ».
+# Sur une pull request, tout est compilé et assemblé (pour vérifier) mais rien n'est déployé.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "liens.html"
+      - "outils.html"
+      - "projets.html"
+      - "flasher.html"
+      - "kiosk.js"
+      - "vendor/**"
+      - "esp-tracker/**"
+      - ".github/pages/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "*.html"
+      - "kiosk.js"
+      - "vendor/**"
+      - "esp-tracker/**"
+      - ".github/pages/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un seul déploiement à la fois ; on n'interrompt jamais un déploiement en cours, seulement les anciennes PR.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Tests (cœur du firmware, backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cœur du firmware (PC) et syntaxe du code Arduino
+        run: make -C esp-tracker/firmware/tests test syntax
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Backend
+        run: |
+          pip install -e 'esp-tracker/backend[test]'
+          cd esp-tracker/backend && python -m pytest -q
+
+  firmware:
+    name: Firmware ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [esp32c3, esp32s2, esp32, ttgo_ts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('esp-tracker/firmware/platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+      - run: pip install platformio
+      - name: Compilation et image d'usine
+        run: sh .github/pages/build-firmware.sh "${{ matrix.env }}" "out/${{ matrix.env }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-${{ matrix.env }}
+          path: out/${{ matrix.env }}
+          if-no-files-found: error
+
+  site:
+    name: Assemblage du site
+    needs: [tests, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          path: fwdl
+      - name: Un dossier par carte
+        run: |
+          mkdir fwcollect
+          for d in fwdl/fw-*; do mv "$d" "fwcollect/${d#fwdl/fw-}"; done
+          ls -R fwcollect
+      - name: Site
+        run: sh .github/pages/build-site.sh _site fwcollect
+        env:
+          BUILD_SHA: ${{ github.sha }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Déploiement
+    if: github.event_name != 'pull_request'
+    needs: site
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

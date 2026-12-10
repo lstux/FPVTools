@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="kiosk.js"></script>
+<title>FPV · flasher</title>
+<meta name="description" content="Flasher le firmware esp-tracker sur un ESP32-C3, ESP32-S2, ESP32 ou LilyGO TTGO TS depuis le navigateur.">
+<meta name="theme-color" content="#f7f5ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0c22" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b4bff'/%3E%3Cstop offset='1' stop-color='%23e63b97'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url%28%23g%29'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M22 22l20 20M42 22L22 42'/%3E%3Ccircle cx='19' cy='19' r='6'/%3E%3Ccircle cx='45' cy='19' r='6'/%3E%3Ccircle cx='19' cy='45' r='6'/%3E%3Ccircle cx='45' cy='45' r='6'/%3E%3C/g%3E%3Crect x='27' y='27' width='10' height='10' rx='3' fill='%23fff'/%3E%3C/svg%3E">
+<!--
+  Page autonome : tout le style et le script sont dans ce fichier, rien n'est chargé depuis l'extérieur.
+  Les variables de couleur et de rayon (--bg, --card, --ac, --grad…) sont celles de WebApps/code/common.css :
+  pour l'intégrer à WebApps, supprimer le bloc « Variables » ci-dessous et ajouter <link rel="stylesheet" href="common.css">.
+  Pensée pour les petits écrans (à partir de 240 px de large, écran tactile de kiosque) comme pour les grands.
+-->
+<style>
+/* Variables (identiques à common.css) ----------------------------------- */
+:root{
+  color-scheme:light;
+  --bg:#f7f5ff; --card:#ffffff; --card2:#efecfc; --fg:#1b1736; --mut:#6b6690; --mut2:#b3aed3; --line:#e5e1f6;
+  --ac:#5b4bff; --ac2:#e63b97; --ac3:#ffb020; --on-ac:#ffffff;
+  --glass:#f7f5ffd9; --shadow:0 1px 2px #2b1f8a14,0 8px 24px #2b1f8a14;
+  --ac-soft:color-mix(in srgb,var(--ac) 14%,var(--card));
+  --hover:color-mix(in srgb,var(--fg) 7%,transparent);
+  --grad:linear-gradient(135deg,var(--ac),var(--ac2));
+  --r-s:12px; --r-m:14px; --r-l:20px;
+  --f-ui:ui-rounded,"SF Pro Rounded",Nunito,"Varela Round",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  accent-color:var(--ac);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0f0c22; --card:#1a1633; --card2:#262048; --fg:#f2efff; --mut:#a29ccb; --mut2:#544d78; --line:#2f2858;
+    --ac:#8f7dff; --ac2:#ff6fb5; --ac3:#ffc247; --on-ac:#150b33;
+    --glass:#0f0c22d9; --shadow:0 1px 2px #0007,0 10px 28px #0005;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f0c22; --card:#1a1633; --card2:#262048; --fg:#f2efff; --mut:#a29ccb; --mut2:#544d78; --line:#2f2858;
+  --ac:#8f7dff; --ac2:#ff6fb5; --ac3:#ffc247; --on-ac:#150b33;
+  --glass:#0f0c22d9; --shadow:0 1px 2px #0007,0 10px 28px #0005;
+}
+
+/* Base --------------------------------------------------------------------- */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; color:var(--fg); font:16px/1.45 var(--f-ui);
+  background:
+    radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb,var(--ac) 14%,transparent), transparent 70%),
+    radial-gradient(50rem 28rem at -10% 10%, color-mix(in srgb,var(--ac2) 10%,transparent), transparent 70%),
+    var(--bg);
+  background-attachment:fixed;
+}
+.wrap{max-width:74rem; margin:0 auto; padding:0 clamp(.6rem,3vw,1.6rem) 3rem}
+
+/* Barre du haut ------------------------------------------------------------ */
+.topbar{position:sticky; top:0; z-index:5; background:var(--glass); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-bottom:1px solid var(--line)}
+.topbar-in{max-width:74rem; margin:0 auto; padding:.6rem clamp(.6rem,3vw,1.6rem); display:flex; align-items:center; gap:.6rem}
+.brand{flex:1; min-width:0; margin:0; font-size:1.2rem; font-weight:800; letter-spacing:-.01em; line-height:1.15}
+.brand>span:first-child{background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent}
+.subtitle{display:block; color:var(--mut); font-size:.78rem; font-weight:600; letter-spacing:0}
+.pill{flex:none; display:inline-flex; align-items:center; min-height:2.75rem; padding:0 1rem; border-radius:999px; background:var(--card2); color:var(--fg); text-decoration:none; font-weight:800; font-size:.9rem}
+.pill:hover{background:var(--hover)}
+.iconbtn{flex:none; width:2.75rem; height:2.75rem; border:0; border-radius:50%; background:var(--card2); color:var(--fg); font:inherit; font-size:1.1rem; cursor:pointer}
+.iconbtn:hover{background:var(--hover)}
+
+/* Navigation par pastilles -------------------------------------------------- */
+.chips{display:flex; flex-wrap:wrap; gap:.4rem; padding:.9rem 0 .3rem}
+.chips a{display:inline-block; padding:.5rem .85rem; border-radius:999px; background:var(--card); border:1px solid var(--line); color:var(--fg); text-decoration:none; font-size:.86rem; font-weight:700}
+.chips a:hover{border-color:var(--ac); background:var(--ac-soft)}
+.intro{margin:.2rem 0 .4rem; color:var(--mut); font-size:.92rem}
+
+/* Sections repliables ------------------------------------------------------- */
+details.cat{margin:.8rem 0; background:var(--card); border:1px solid var(--line); border-radius:var(--r-l); box-shadow:var(--shadow); scroll-margin-top:4.5rem}
+details.cat>summary{display:flex; align-items:center; gap:.6rem; padding:.85rem 1rem; min-height:3rem; cursor:pointer; list-style:none; font-weight:800; font-size:1.05rem}
+details.cat>summary::-webkit-details-marker{display:none}
+details.cat>summary::after{content:"›"; margin-left:auto; color:var(--mut); font-size:1.5rem; line-height:1; transition:transform .2s}
+details.cat[open]>summary::after{transform:rotate(90deg)}
+.ic{flex:none; width:1.8rem; text-align:center}
+.nm{min-width:0}
+.n{flex:none; padding:.05rem .5rem; border-radius:999px; background:var(--ac-soft); color:var(--ac); font-size:.78rem; font-weight:800}
+
+/* Liens ---------------------------------------------------------------------- */
+.links{list-style:none; margin:0; padding:0 .8rem .9rem; display:grid; gap:.5rem; grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))}
+.lk{display:block; height:100%; min-height:2.75rem; padding:.65rem .8rem; border-radius:var(--r-m); background:var(--card2); border:1px solid transparent; color:var(--fg); text-decoration:none}
+.lk:hover{border-color:var(--ac); background:var(--ac-soft)}
+.lk:focus-visible,.chips a:focus-visible,summary:focus-visible,.iconbtn:focus-visible{outline:3px solid var(--ac); outline-offset:2px}
+.lk .t{display:block; font-weight:700; overflow-wrap:anywhere}
+.lk .t::after{content:" ↗"; color:var(--ac); font-weight:600}
+.lk .d{display:block; margin-top:.1rem; color:var(--mut); font-size:.86rem; line-height:1.35}
+.lk .h{display:block; margin-top:.2rem; color:var(--mut2); font:.72rem var(--f-mono); overflow-wrap:anywhere}
+
+footer{margin-top:1.4rem; color:var(--mut); font-size:.8rem; text-align:center}
+footer code{font-family:var(--f-mono)}
+
+@media (max-width:360px){
+  .pill{padding:0 .6rem; font-size:.82rem}
+  .topbar-in{gap:.4rem}
+  body{font-size:15px}
+  .subtitle{display:none}
+  .chips a{padding:.45rem .7rem}
+  .links{padding:0 .5rem .6rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.topbar,.chips{display:none} details.cat{box-shadow:none} details.cat:not([open])>*:not(summary){display:block}}
+
+/* Outils -------------------------------------------------------------------- */
+.status{margin:.8rem 0 .2rem; padding:.7rem .9rem; border-radius:var(--r-m); border:1px solid var(--line); background:var(--card); font-size:.9rem}
+.status strong{font-weight:800}
+.status.ok{border-color:color-mix(in srgb,#2fb36b 55%,var(--line))}
+.status.ko{border-color:color-mix(in srgb,var(--ac2) 60%,var(--line)); background:color-mix(in srgb,var(--ac2) 8%,var(--card))}
+.status ul{margin:.3rem 0 0; padding-left:1.1rem; color:var(--mut)}
+.tag{display:inline-block; margin:.35rem .3rem 0 0; padding:.05rem .5rem; border-radius:999px; background:var(--ac-soft); color:var(--ac); font-size:.72rem; font-weight:800}
+
+/* Projets, flasher ------------------------------------------------------------ */
+.lk.in .t::after{content:" →"}
+.lk .st{display:inline-block; margin-left:.4rem; padding:0 .45rem; border-radius:999px; background:color-mix(in srgb,var(--ac3) 25%,var(--card)); color:var(--fg); font-size:.68rem; font-weight:800; vertical-align:middle}
+.sec p{margin:.1rem 1rem .6rem; color:var(--mut); font-size:.92rem}
+.sec p code,.box code,li code{font-family:var(--f-mono); font-size:.88em}
+.boards{list-style:none; margin:0; padding:0 .8rem .9rem; display:grid; gap:.5rem; grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))}
+label.bd{position:relative; display:block; height:100%; padding:.65rem .8rem; border-radius:var(--r-m); background:var(--card2); border:2px solid transparent; cursor:pointer}
+label.bd:hover{border-color:var(--mut2)}
+label.bd:has(input:checked){border-color:var(--ac); background:var(--ac-soft)}
+label.bd:has(input:focus-visible){outline:3px solid var(--ac); outline-offset:2px}
+label.bd input{position:absolute; opacity:0; pointer-events:none}
+label.bd .t{display:block; font-weight:800}
+label.bd .d{display:block; margin-top:.1rem; color:var(--mut); font-size:.86rem; line-height:1.35}
+label.bd .h{display:block; margin-top:.25rem; color:var(--mut2); font:.72rem var(--f-mono)}
+.box{margin:.8rem 0; padding:.8rem 1rem; border-radius:var(--r-m); border:1px solid var(--line); background:var(--card); font-size:.92rem}
+.box h2{margin:0 0 .3rem; font-size:1rem}
+.box ul,.box ol{margin:.3rem 0 0; padding-left:1.2rem}
+.box li{margin:.2rem 0}
+.box.warn{border-color:color-mix(in srgb,var(--ac3) 60%,var(--line))}
+.go{display:flex; flex-wrap:wrap; align-items:center; gap:.8rem; margin:.8rem 0}
+.btn{min-height:3rem; padding:.6rem 1.4rem; border:0; border-radius:999px; background:var(--grad); color:var(--on-ac); font:inherit; font-weight:800; font-size:1rem; cursor:pointer}
+.btn:disabled{opacity:.5; cursor:not-allowed}
+.btn:focus-visible{outline:3px solid var(--ac); outline-offset:3px}
+.meta{color:var(--mut); font-size:.85rem}
+table.pins{border-collapse:collapse; margin:.4rem 0 0; font-size:.86rem}
+table.pins th,table.pins td{padding:.2rem .7rem .2rem 0; text-align:left; border-bottom:1px solid var(--line)}
+table.pins th{color:var(--mut); font-weight:700}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <h1 class="brand"><span>FPV · flasher</span><span class="subtitle">Installer le firmware du tracker</span></h1>
+    <a class="pill" href="./">Terrain</a>
+    <a class="pill" href="projets.html">Projets</a>
+    <a class="pill" href="outils.html">Outils</a>
+    <button class="iconbtn" id="theme" type="button" aria-label="Thème : automatique" title="Thème : automatique">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="intro">Installe le firmware d'esp-tracker sur un ESP32 branché en USB, directement depuis le navigateur (ESP Web Tools). Rien n'est installé sur l'ordinateur et ta phrase de liaison n'est jamais demandée ici : tu la saisiras ensuite dans la console de la carte.</p>
+  <div class="status" id="status" role="status">Vérification du navigateur…</div>
+
+  <details class="cat" id="cartes" open>
+    <summary><span class="ic" aria-hidden="true">🔌</span><span class="nm">1. Choisis ta carte</span><span class="n" id="count">…</span></summary>
+    <ul class="boards" id="boards"></ul>
+  </details>
+
+  <div class="go" id="go" hidden>
+    <span id="installhost"></span>
+    <span class="meta" id="info"></span>
+  </div>
+
+  <div class="box warn">
+    <h2>Avant de flasher</h2>
+    <ul>
+      <li>Les broches (servos, I²C, GPS) sont fixées à la compilation, voir le tableau de ta carte ci-dessus. Si ton câblage est différent, compile toi-même avec PlatformIO en changeant les <code>PIN_*</code> dans <code>platformio.ini</code>.</li>
+      <li>Cocher « Effacer » efface aussi la configuration enregistrée (UID, position de départ, calibration de la boussole).</li>
+      <li><strong>ESP32-C3 et S2 (USB natif)</strong> : si aucun port n'apparaît, maintiens BOOT, appuie sur RESET, relâche, puis réessaie. Après le flash, débranche et rebranche.</li>
+      <li><strong>ESP32 classique et TTGO TS</strong> : si la fenêtre reste sur « Connexion… », maintiens BOOT jusqu'au début de l'écriture.</li>
+      <li>Câble USB <strong>de données</strong>, pas un câble de charge seule. Sous Linux, ton utilisateur doit être dans le groupe <code>dialout</code>.</li>
+    </ul>
+  </div>
+
+  <div class="box">
+    <h2>Après le flash</h2>
+    <ol>
+      <li>Dans la fenêtre d'ESP Web Tools, ouvre « Journaux et console » : la carte répond en JSON.</li>
+      <li>Envoie <code>BIND ta phrase de liaison</code> (celle du module TX et du récepteur) : la carte en déduit l'UID ELRS et redémarre. La phrase n'est pas conservée.</li>
+      <li>Sur la radio : Backpack → Télémétrie → ESPNOW (ExpressLRS 3.4.0 ou plus).</li>
+      <li>Le détail des commandes et le dépannage sont dans <a href="https://github.com/lstux/FPVTools/blob/main/esp-tracker/docs/usage.md">la documentation d'utilisation</a>.</li>
+    </ol>
+  </div>
+
+  <details class="cat sec" id="manuel">
+    <summary><span class="ic" aria-hidden="true">📦</span><span class="nm">Fichiers et ligne de commande</span></summary>
+    <p>Sans navigateur compatible, ou pour vérifier ce que tu installes. <code>factory.bin</code> est complet (à écrire à l'adresse 0), <code>firmware.bin</code> est l'application seule (adresse 0x10000, pour une mise à jour qui garde le reste).</p>
+    <ul class="links" id="files"></ul>
+    <p id="cli"></p>
+  </details>
+
+  <footer>
+    Fichiers compilés par GitHub Actions à chaque mise à jour de la branche principale. <span id="built"></span>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var root=document.documentElement, KEY="fpv-links-theme";
+  function load(){try{return localStorage.getItem(KEY)}catch(e){return null}}
+  function save(v){try{if(v)localStorage.setItem(KEY,v);else localStorage.removeItem(KEY)}catch(e){}}
+
+  /* Thème : automatique (système) -> sombre -> clair */
+  var btn=document.getElementById("theme");
+  var names={"":"automatique",dark:"sombre",light:"clair"};
+  function paint(){
+    var cur=root.getAttribute("data-theme")||"";
+    var txt="Thème : "+names[cur];
+    btn.setAttribute("aria-label",txt); btn.title=txt;
+    btn.textContent=cur==="dark"?"☾":cur==="light"?"☀":"◐";
+  }
+  var saved=load(); if(saved==="dark"||saved==="light") root.setAttribute("data-theme",saved);
+  btn.addEventListener("click",function(){
+    var cur=root.getAttribute("data-theme")||"";
+    var next=cur===""?"dark":cur==="dark"?"light":"";
+    if(next)root.setAttribute("data-theme",next); else root.removeAttribute("data-theme");
+    save(next); paint();
+  });
+  paint();
+
+
+  /* Navigateur compatible ? ESP Web Tools passe par WebSerial (Chrome, Edge, Opera ; Firefox et Safari non) */
+  var st=document.getElementById("status");
+  var serial="serial" in navigator, secure=window.isSecureContext;
+  if(serial&&secure){ st.className="status ok"; st.textContent="✓ Ce navigateur sait parler aux ports série : tu peux flasher d'ici."; }
+  else{
+    st.className="status ko";
+    st.innerHTML="<strong>Flash impossible depuis ce navigateur.</strong> "+(!secure?"La page doit être ouverte en https. ":"WebSerial manque : utilise Chrome, Edge ou Opera. ")+"Tu peux télécharger les fichiers plus bas et utiliser esptool.";
+  }
+
+  var INFO={
+    esp32c3:{n:"ESP32-C3",d:"DevKitM-1 et cartes compatibles, USB natif. C'est la carte de départ.",pins:[["Servo pan",4],["Servo tilt",5],["I²C SDA / SCL","6 / 7"],["GPS RX",20]]},
+    esp32s2:{n:"ESP32-S2",d:"Saola-1 et cartes compatibles, USB natif.",pins:[["Servo pan",5],["Servo tilt",6],["I²C SDA / SCL","8 / 9"],["GPS RX",18]]},
+    esp32:{n:"ESP32 classique",d:"Carte de développement ESP32 (DevKit), puce USB-série CP210x ou CH340.",pins:[["Servo pan",25],["Servo tilt",26],["I²C SDA / SCL","21 / 22"],["GPS RX",16]]},
+    ttgo_ts:{n:"LilyGO TTGO TS v1.2",d:"ESP32 avec écran 1,8″ et 3 boutons : de quoi vérifier le tracker sans PC.",pins:[["Servo pan",26],["Servo tilt",33],["I²C SDA / SCL","21 / 22"],["GPS RX",32],["Boutons","34 / 35 / 39"]]}
+  };
+  function el(t,c,x){var e=document.createElement(t); if(c)e.className=c; if(x!=null)e.textContent=x; return e}
+  function kb(n){return (n/1024).toFixed(0)+" Ko"}
+
+  var list=document.getElementById("boards"), go=document.getElementById("go"), host=document.getElementById("installhost");
+  var info=document.getElementById("info"), files=document.getElementById("files"), cli=document.getElementById("cli");
+  var boards=[], current=null;
+
+  function pick(b){
+    current=b; go.hidden=false;
+    host.textContent="";
+    var ib=document.createElement("esp-web-install-button");
+    ib.setAttribute("manifest",b.manifest);
+    var btn=el("button","btn","Installer sur "+(INFO[b.env]?INFO[b.env].n:b.env)); btn.slot="activate"; btn.type="button";
+    ib.appendChild(btn);
+    var un=el("span","meta","Navigateur non compatible : télécharge les fichiers plus bas."); un.slot="unsupported"; ib.appendChild(un);
+    var na=el("span","meta","Ouvre la page en https pour flasher."); na.slot="not-allowed"; ib.appendChild(na);
+    host.appendChild(ib);
+    info.textContent="Version "+b.version+" · "+kb(b.size);
+  }
+
+  function render(idx){
+    var n=idx.boards.length;
+    document.getElementById("count").textContent=String(n);
+    if(!n){
+      list.appendChild(el("li","meta","Aucun firmware n'est publié sur cette copie du site (page ouverte hors du site déployé, ou compilation en échec)."));
+      return;
+    }
+    boards=idx.boards;
+    boards.forEach(function(b,i){
+      var inf=INFO[b.env]||{n:b.env,d:"",pins:[]};
+      var li=el("li"), lab=el("label","bd"), r=document.createElement("input");
+      r.type="radio"; r.name="board"; r.value=b.env;
+      r.addEventListener("change",function(){pick(b)});
+      lab.appendChild(r); lab.appendChild(el("span","t",inf.n)); lab.appendChild(el("span","d",inf.d));
+      if(inf.pins.length){
+        var t=el("table","pins");
+        inf.pins.forEach(function(p){var tr=el("tr"); tr.appendChild(el("th",null,p[0])); tr.appendChild(el("td",null,String(p[1]))); t.appendChild(tr)});
+        lab.appendChild(t);
+      }
+      lab.appendChild(el("span","h",b.family+" · "+b.version));
+      li.appendChild(lab); list.appendChild(li);
+
+      var f=el("li"), a=el("a","lk"); a.href=b.factory;
+      a.appendChild(el("span","t",inf.n+" : factory.bin"));
+      a.appendChild(el("span","d","Image complète, "+kb(b.size)+" · sha256 "+b.sha256.slice(0,16)+"…"));
+      f.appendChild(a); files.appendChild(f);
+    });
+    var b0=boards[0];
+    cli.textContent="";
+    cli.appendChild(document.createTextNode("Avec esptool : "));
+    var c=el("code",null,"esptool.py --chip "+b0.chip+" write_flash 0x0 factory.bin"); cli.appendChild(c);
+    if(idx.built) document.getElementById("built").textContent="Compilé le "+idx.built.slice(0,10)+" (commit "+idx.commit+").";
+    /* ?board=esp32c3 : présélection (lien depuis la doc) */
+    var m=/[?&]board=([\w]+)/.exec(location.search);
+    var first=boards.filter(function(b){return m&&b.env===m[1]})[0];
+    if(first){ var rr=list.querySelector('input[value="'+first.env+'"]'); if(rr){rr.checked=true; pick(first)} }
+  }
+
+  fetch("firmware/index.json",{cache:"no-store"}).then(function(r){ if(!r.ok) throw 0; return r.json() }).then(render).catch(function(){
+    document.getElementById("count").textContent="0";
+    list.appendChild(el("li","meta","Liste des firmwares introuvable : ouvre la page depuis le site publié."));
+  });
+})();
+</script>
+<script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+</body>
+</html>

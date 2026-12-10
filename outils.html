@@ -93,6 +93,7 @@ details.cat[open]>summary::after{transform:rotate(90deg)}
 .lk .t{display:block; font-weight:700; overflow-wrap:anywhere}
 .lk .t::after{content:" ↗"; color:var(--ac); font-weight:600}
 .lk .d{display:block; margin-top:.1rem; color:var(--mut); font-size:.86rem; line-height:1.35}
+.lk.in .t::after{content:" →"}
 .lk .h{display:block; margin-top:.2rem; color:var(--mut2); font:.72rem var(--f-mono); overflow-wrap:anywhere}
 
 footer{margin-top:1.4rem; color:var(--mut); font-size:.8rem; text-align:center}
@@ -124,6 +125,7 @@ footer code{font-family:var(--f-mono)}
     <h1 class="brand"><span>FPV · outils</span><span class="subtitle">Configurer le drone depuis le navigateur</span></h1>
     <a class="pill" href="./">Terrain</a>
     <a class="pill" href="liens.html">Liens</a>
+    <a class="pill" href="projets.html">Projets</a>
     <button class="iconbtn" id="theme" type="button" aria-label="Thème : automatique" title="Thème : automatique">◐</button>
   </div>
 </header>
@@ -133,8 +135,9 @@ footer code{font-family:var(--f-mono)}
   <div class="status" id="status" role="status">Vérification du navigateur…</div>
 
   <details class="cat" id="web" open>
-    <summary><span class="ic" aria-hidden="true">🌐</span><span class="nm">Outils en ligne</span><span class="n">5</span></summary>
+    <summary><span class="ic" aria-hidden="true">🌐</span><span class="nm">Outils en ligne</span><span class="n">6</span></summary>
     <ul class="links">
+      <li><a class="lk in" href="flasher.html"><span class="t">Flasher le tracker</span><span class="d">Installer le firmware esp-tracker sur un ESP32 (C3, S2, classique, TTGO TS)</span><span class="h">ce site</span><span class="tag">USB série</span></a></li>
       <li><a class="lk" href="https://app.betaflight.com/"><span class="t">Betaflight</span><span class="d">Le Configurator : réglages, modes, PID, mise à jour du firmware</span><span class="h">app.betaflight.com</span><span class="tag">USB série</span></a></li>
       <li><a class="lk" href="https://blackbox.betaflight.com/"><span class="t">Blackbox Explorer</span><span class="d">Analyser les journaux de vol (blackbox) de Betaflight et INAV</span><span class="h">blackbox.betaflight.com</span><span class="tag">fichier</span></a></li>
       <li><a class="lk" href="https://esc-configurator.com/"><span class="t">ESC Configurator</span><span class="d">Régler et flasher les ESC Bluejay, BLHeli_S et AM32</span><span class="h">esc-configurator.com</span><span class="tag">USB série</span></a></li>
