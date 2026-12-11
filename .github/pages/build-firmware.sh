@@ -1,7 +1,8 @@
 #!/bin/sh
 # Compile un firmware esp-tracker et en fait une image « d'usine » (bootloader + partitions + application dans un
 # seul fichier, à écrire à l'adresse 0), ce que veut ESP Web Tools.
-# Usage : build-firmware.sh <env PlatformIO> <dossier de sortie>      env : esp32c3, esp32s2, esp32, ttgo_ts
+# Usage : build-firmware.sh <env PlatformIO> <dossier de sortie>
+#   env : esp32c3, esp32s2, esp32, ttgo_ts (tracker, esp-tracker/firmware) ou thmi (écran, esp-tracker/display)
 # Écrit dans le dossier de sortie : factory.bin, firmware.bin (application seule, adresse 0x10000) et meta.json.
 # Variables : SKIP_PIO=1 pour ne pas relancer la compilation (les .bin de .pio/build/<env> existent déjà ; sert aux
 #             tests du script), PIO_HOME (défaut ~/.platformio), ESPTOOL (défaut : celui de PlatformIO).
@@ -10,12 +11,14 @@ set -eu
 ENV="$1"; OUT="$2"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FW="${ROOT}/esp-tracker/firmware"
+[ "${ENV}" = "thmi" ] && FW="${ROOT}/esp-tracker/display"
 
 # puce, adresse du bootloader (0 sur les puces RISC-V, 0x1000 sur les autres), nom de famille d'ESP Web Tools
 case "${ENV}" in
   esp32c3)       CHIP=esp32c3; BOOT=0x0;    FAMILY="ESP32-C3" ;;
   esp32s2)       CHIP=esp32s2; BOOT=0x1000; FAMILY="ESP32-S2" ;;
   esp32|ttgo_ts) CHIP=esp32;   BOOT=0x1000; FAMILY="ESP32" ;;
+  thmi)          CHIP=esp32s3; BOOT=0x0;    FAMILY="ESP32-S3" ;;
   *) echo "Environnement inconnu : ${ENV}" >&2; exit 2 ;;
 esac
 

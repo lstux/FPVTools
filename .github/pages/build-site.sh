@@ -43,7 +43,7 @@ import json, os, shutil, sys, datetime
 out, src, short = sys.argv[1:4]
 boards = []
 if src and os.path.isdir(src):
-    order = ["esp32c3", "esp32s2", "esp32", "ttgo_ts"]
+    order = ["esp32c3", "esp32s2", "esp32", "ttgo_ts", "thmi"]
     for env in sorted(os.listdir(src), key=lambda e: (order.index(e) if e in order else 99, e)):
         d = os.path.join(src, env)
         mp = os.path.join(d, "meta.json")
@@ -56,7 +56,7 @@ if src and os.path.isdir(src):
             shutil.copy(os.path.join(d, f), os.path.join(dst, f))
         version = "%s+%s" % (meta["version"], short)
         manifest = {
-            "name": "esp-tracker (%s)" % env,
+            "name": ("esp-tracker display (%s)" if env == "thmi" else "esp-tracker (%s)") % env,
             "version": version,
             "new_install_prompt_erase": True,
             "builds": [{"chipFamily": meta["family"], "parts": [{"path": "factory.bin", "offset": 0}]}],
