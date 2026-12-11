@@ -20,14 +20,15 @@ weather. **Try it without hardware: `cockpit/?sim`** (or `?sim=47.47,-0.56` to f
 | Browser | Path | Boards |
 | --- | --- | --- |
 | Chrome / Edge on a computer | Web Serial API | any (native USB, CP210x, CH340…) |
-| Chrome on Android | WebUSB + Google's [web-serial-polyfill](https://github.com/google/web-serial-polyfill) | **native USB CDC only**: ESP32-C3, ESP32-S3 (and S2) through their own USB port |
+| Chrome on Android | WebUSB + the USB serial drivers of [ESP Web Tools](https://github.com/esphome/esp-web-tools) | native USB (ESP32-C3, S2, S3), CP210x, CH34x, FTDI |
 
 (Chrome on Android also has a `navigator.serial`, but it only lists Bluetooth serial ports: the app ignores it there
 and uses WebUSB, as ESP Web Tools does.)
 | Firefox, Safari, iPhone / iPad | none | — |
 
-So for a phone today: a board whose USB-C goes straight into the ESP32 (C3 "Super Mini", S3 mini, the T-HMI…), not
-one with a separate USB-serial chip. Flash it once from a computer, with the [web flasher](../../flasher.html) or
+On a phone the safest choice is a board whose USB-C goes straight into the ESP32 (C3 "Super Mini", S3 mini…); boards
+with a CP2102 / CH340 chip should work too (same drivers as the web flasher). The port is opened with DTR and RTS low,
+as on a computer: on ESP boards these lines drive EN and IO0, and raising them can leave the chip in its bootloader. Flash it once from a computer, with the [web flasher](../../flasher.html) or
 PlatformIO, and bind it (`BIND <phrase>` in the console panel works from the phone too). The page reconnects by itself
 to a board it was allowed to use, and keeps the screen on while connected.
 
@@ -48,7 +49,7 @@ to a board it was allowed to use, and keeps the screen on while connected.
 * `station-local.js`: the transport. It replaces the backend's `static/station.js` (HTTP + WebSocket) and gives
   `app.js` the same `window.Station` object: serial / WebUSB, a JavaScript copy of the backend's state, weather and
   command checks, the simulator. `app.js`, `hud.js`, the page and the styles are the backend's, unchanged.
-* `build.sh <out>`: assembles the app (backend's page + this transport + manifest, icons, service worker, polyfill).
-* `sw.js`: service worker (offline app, tile cache). `vendor/web-serial-polyfill/`: Apache-2.0, Google LLC.
+* `build.sh <out>`: assembles the app (backend's page + this transport + manifest, icons, service worker, USB drivers).
+* `sw.js`: service worker (offline app, tile cache). `vendor/esp-usb-serial/`: from ESP Web Tools, Apache-2.0.
 * `tests/station.test.js`: `node --test esp-tracker/webapp/tests/station.test.js` (state rebuilt from the firmware's
   event fixtures, weather identical to the Python backend's on the sample answer, commands, simulator).

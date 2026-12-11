@@ -1,9 +1,9 @@
 // Stand-alone transport for the cockpit page: the browser reads the tracker board's USB port itself, no ground station
 // program. Built into the web app in place of the backend's static/station.js (see build.sh); app.js is unchanged.
 //
-//  * USB serial through the Web Serial API (Chrome / Edge on a computer, Android 17+), else through WebUSB with Google's
-//    web-serial-polyfill (Chrome on Android today): that path needs a board whose USB is "native" CDC-ACM, such as an
-//    ESP32-C3 or ESP32-S3 mini. Boards with a CH340 / CP2102 USB chip only work with the real Web Serial API.
+//  * USB serial through the Web Serial API (Chrome / Edge on a computer), else through WebUSB with the USB serial
+//    drivers of ESP Web Tools (Chrome on Android): CDC-ACM (ESP32-C3 / S2 / S3 native USB), CP210x, CH34x, FTDI.
+//    They keep DTR and RTS low when opening, so the ESP is not reset into its bootloader.
 //  * The board runs the esp-tracker firmware (servos optional) and prints one JSON event per line, as for the
 //    Python backend. This file rebuilds the same state snapshot as backend/esptracker/state.py.
 //  * ?sim (or ?sim=lat,lon) replaces the board with a simulated tracker and drone.
@@ -431,13 +431,20 @@
 
   let sim = null;
   let port = null, reader = null, writer = null, reading = false, viaPolyfill = false;
-  let polyfill = null;
+  let usbSerial = null;
   let wakeLock = null;
   let autoHomeDone = false;
 
-  async function loadPolyfill() {
-    if (!polyfill) polyfill = (await import('./vendor/web-serial-polyfill/serial.js')).serial;
-    return polyfill;
+  async function loadUsbSerial() {
+    if (!usbSerial) usbSerial = await import('./vendor/esp-usb-serial/index.js');
+    return usbSerial;
+  }
+  async function wrapUsbDevice(device) {
+    const m = await loadUsbSerial();
+    const def = m.findUsbSerialDriver(device);
+    if (!def) return null;
+    const [create, { UsbSerialPort }] = await Promise.all([def.load(), import('./vendor/esp-usb-serial/port.js')]);
+    return new UsbSerialPort(device, create);
   }
   // Chrome on Android has a navigator.serial that only lists *Bluetooth* serial ports: USB boards must go through
   // WebUSB there (ESP Web Tools does the same). Elsewhere the real Web Serial API is preferred.
@@ -446,11 +453,13 @@
   const hasNativeSerial = () => !!navigator.serial && !(isAndroid() && hasUsb());
 
   // The "Tracker" annunciator becomes the USB button: tap to connect / disconnect.
-  function setStatus(text, level) {
+  const USB_TITLE = 'USB link to the tracker board (ESP32-C3 / S3 with native USB, plugged in with an OTG cable): tap to connect';
+  function setStatus(text, level, title) {
     const el = document.getElementById('usb-btn');
     if (el) {
       el.lastElementChild.textContent = text;
       el.className = 'ann usb-btn' + (level ? ' ' + level : '');
+      el.title = title || USB_TITLE;
     }
   }
 
@@ -472,7 +481,7 @@
       const msg = err.message || String(err);
       state.setLink(how, false, msg);
       state.logConsole('err', `USB: ${msg}`);
-      setStatus('Connect', 'caution');
+      setStatus('USB error', 'warning', msg + ' (details in the Console panel; unplug and plug the board back in, then try again)');
       port = null;
       return;
     }
@@ -525,15 +534,19 @@
       if (hasNativeSerial()) {
         await openPort(await navigator.serial.requestPort(), 'serial');
       } else if (hasUsb()) {
-        const s = await loadPolyfill();
-        await openPort(await s.requestPort(), 'webusb');
+        const m = await loadUsbSerial();
+        setStatus('…', 'caution');
+        await openPort(await m.requestUsbSerialPort(), 'webusb');
       } else {
         state.logConsole('err', 'This browser cannot reach USB devices: use Chrome (Android or computer), or Edge.');
         setStatus('No USB', 'warning');
       }
     } catch (err) {
       // the user closed the chooser: not an error worth shouting about
-      if (err && err.name !== 'NotFoundError') state.logConsole('err', `USB: ${err.message || err}`);
+      if (err && err.name !== 'NotFoundError') {
+        state.logConsole('err', `USB: ${err.message || err}`);
+        setStatus('USB error', 'warning', err.message || String(err));
+      } else if (!port) setStatus('Connect', 'caution');
     }
   }
 
@@ -545,9 +558,10 @@
         const ports = await navigator.serial.getPorts();
         if (ports.length) await openPort(ports[0], 'serial');
       } else if (hasUsb()) {
-        const s = await loadPolyfill();
-        const ports = await s.getPorts();
-        if (ports.length) await openPort(ports[0], 'webusb');
+        for (const d of await navigator.usb.getDevices()) {
+          const p = await wrapUsbDevice(d);
+          if (p) { await openPort(p, 'webusb'); break; }
+        }
       }
     } catch (_) { /* nothing allowed yet */ }
   }
@@ -585,7 +599,6 @@
     btn.id = 'usb-btn';
     btn.type = 'button';
     btn.innerHTML = '<b>Tracker</b><span></span>';
-    btn.title = 'USB link to the tracker board (ESP32-C3 / S3 with native USB, plugged in with an OTG cable): tap to connect';
     btn.onclick = connectClicked;
     const conn = document.getElementById('a-conn');
     if (conn) conn.parentNode.insertBefore(btn, conn);

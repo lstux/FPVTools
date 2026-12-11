@@ -1,0 +1,4 @@
+USB serial over WebUSB from ESP Web Tools 10.5.2 (npm esp-web-tools, dist/util/usb-serial), Apache License 2.0,
+Nabu Casa / ESPHome. Only changes: ".js" added to the relative import paths (they are meant for a bundler) and the
+source-map comments removed. Drivers: CDC-ACM (ESP32-C3/S2/S3 native USB), CP210x, CH34x, FTDI.
+It keeps DTR and RTS low when the port opens, which matters on ESP boards: they drive EN and IO0.
