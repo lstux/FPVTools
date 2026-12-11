@@ -57,8 +57,9 @@ missing tiles are drawn as a faint grid, positions are still shown.
 
 ## First start
 
-1. **Touch calibration:** three crosses, tap each one with the stylus (press BOOT to skip; touch then stays off
-   until you calibrate from *Réglages → Tactile* or the `CAL` command). It runs by itself the first time.
+1. **Touch:** it works out of the box with LilyGO's default calibration (the one HomePlanner uses). If taps land
+   off target, recalibrate: *Réglages → Tactile* or the `CAL` command, three crosses to tap with the stylus
+   (BOOT cancels).
 2. **Bind:** open a serial console on the USB port (ESP Web Tools' "Logs & console", `pio device monitor`, or any
    terminal at 115200) and type `BIND <your bind phrase>`, the phrase of your TX module and receiver. The board
    derives the ExpressLRS UID, stores it and restarts. The phrase itself is not kept (and is shown as `BIND ***`).
@@ -126,7 +127,11 @@ make -C tests syntax   # compile check of src/ against stub headers
 
 ## Not verified yet (first things to check on the board)
 
-* Colours swapped red/blue → change `-DTFT_RGB_ORDER=TFT_BGR` to `TFT_RGB` in `platformio.ini`.
-* Mirrored or rotated picture → `tft.setRotation(1)` in `setup()` (3 is the other landscape).
-* Side button reversed (page changes on its own) → `PIN_BTN_OK` active level in `main.cpp`.
-* Backlight dimming steps, battery voltage divider (×2), SD card speed on big tile areas.
+Screen orientation and colour order, backlight (PWM), touch commands and default calibration, power pins and SD
+pins are the ones of [HomePlanner](https://github.com/lstux/HomePlanner) (`platform/central/boards/lilygo_thmi`),
+which runs on this board. Still to check:
+
+* The display goes through TFT_eSPI here (HomePlanner drives the i80 bus itself): if the picture is upside down,
+  `tft.setRotation(3)` → `1`; red and blue swapped → `TFT_RGB_ORDER` to `TFT_BGR`.
+* Side button (GPIO 21, not used by HomePlanner): if the page changes on its own, flip `PIN_BTN_OK`'s active level.
+* Battery voltage divider (×2), SD card speed on big tile areas.

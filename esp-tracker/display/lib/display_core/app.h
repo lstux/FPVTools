@@ -19,6 +19,9 @@ static const int CAL_X0 = 30, CAL_X1 = 290, CAL_Y0 = 30, CAL_Y1 = 210;
 // Three crosses: (CAL_X0, CAL_Y0), (CAL_X1, CAL_Y0), (CAL_X0, CAL_Y1). Returns false if the readings are not
 // usable (two points too close: the stylus slipped or the panel does not answer).
 bool touchcal_solve(const int16_t rawX[3], const int16_t rawY[3], TouchCal *out);
+// Calibration from the raw readings at the screen edges (x = 0 / w-1, y = 0 / h-1), as LilyGO's examples give them.
+// `swap`: the screen x comes from the raw Y channel (command 0x90).
+TouchCal touchcal_from_edges(int left, int right, int top, int bottom, bool swap, int w, int h);
 // Raw reading -> screen point (clamped to w x h).
 void touchcal_map(const TouchCal &c, int rawX, int rawY, int w, int h, int *x, int *y);
 

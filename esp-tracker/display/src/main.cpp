@@ -31,7 +31,7 @@
 #include "ui.h"
 
 static TFT_eSPI tft;
-static SPIClass touchSPI(HSPI);
+static SPIClass touchSPI(FSPI);
 static Preferences prefs;
 
 static uint16_t *fb = nullptr;        // frame buffer (PSRAM), pushed to the screen in one go
@@ -148,30 +148,14 @@ static void push()
     tft.pushImage(0, 0, SCR_W, SCR_H, fb);
 }
 
+// Backlight: PWM (as in HomePlanner), 1..16 -> duty on a curve so that the low steps stay usable.
+static const uint8_t BL_CHANNEL = 0;
 static void setBrightness(uint8_t value)
 {
-    // The backlight driver counts pulses: 16 levels, each falling edge steps one level down (wraps).
-    static uint8_t current = 0;
     if (value > 16) value = 16;
-    if (value == current) return;
-    if (value == 0) {
-        digitalWrite(PIN_BL, LOW);
-        delay(3);
-        current = 0;
-        return;
-    }
-    if (current == 0) {
-        digitalWrite(PIN_BL, HIGH);
-        current = 16;
-        delayMicroseconds(30);
-    }
-    int from = 16 - current, to = 16 - value;
-    int num = (16 + to - from) % 16;
-    for (int i = 0; i < num; ++i) {
-        digitalWrite(PIN_BL, LOW);
-        digitalWrite(PIN_BL, HIGH);
-    }
-    current = value;
+    uint32_t duty = value ? (uint32_t)(255.0f * powf(value / 16.0f, 1.8f) + 0.5f) : 0;
+    if (value && duty < 4) duty = 4;
+    ledcWrite(BL_CHANNEL, duty);
 }
 
 // ---- touch (XPT2046) ------------------------------------------------------------------------------------------
@@ -187,17 +171,15 @@ static bool touchRaw(int *rx, int *ry)
 {
     if (digitalRead(PIN_TOUCH_IRQ) != LOW) return false;
     int xs[5], ys[5];
+    // same commands as HomePlanner: 0xD0 and 0x90, power-down (IRQ enabled) between conversions
     touchSPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
     digitalWrite(PIN_TOUCH_CS, LOW);
-    int z1 = xptRead(0xB1), z2 = xptRead(0xC1);
     for (int i = 0; i < 5; ++i) {
-        xs[i] = xptRead(0xD1);
-        ys[i] = xptRead(0x91);
+        xs[i] = xptRead(0xD0);
+        ys[i] = xptRead(0x90);
     }
-    xptRead(0x90); // power down, IRQ enabled
     digitalWrite(PIN_TOUCH_CS, HIGH);
     touchSPI.endTransaction();
-    if (z1 + 4095 - z2 < 400) return false; // too light: noise
     for (int i = 0; i < 5; ++i)
         for (int j = i + 1; j < 5; ++j) {
             if (xs[j] < xs[i]) { int t = xs[i]; xs[i] = xs[j]; xs[j] = t; }
@@ -205,6 +187,7 @@ static bool touchRaw(int *rx, int *ry)
         }
     *rx = xs[2];
     *ry = ys[2];
+    if (*rx < 50 || *ry < 50 || *rx > 4045 || *ry > 4045) return false; // contact too light
     return true;
 }
 
@@ -580,7 +563,9 @@ void setup()
     digitalWrite(PIN_PWR_ON, HIGH);
     pinMode(PIN_PWR_EN, OUTPUT);
     digitalWrite(PIN_PWR_EN, HIGH);
-    pinMode(PIN_BL, OUTPUT);
+    ledcSetup(BL_CHANNEL, 5000, 8);
+    ledcAttachPin(PIN_BL, BL_CHANNEL);
+    ledcWrite(BL_CHANNEL, 0);
     pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
     pinMode(PIN_BTN_OK, INPUT);
     pinMode(PIN_TOUCH_IRQ, INPUT_PULLUP);
@@ -596,7 +581,7 @@ void setup()
     routeMem = (double *)heap_caps_malloc(sizeof(double) * 2 * ROUTE_POINTS, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 
     tft.begin();
-    tft.setRotation(1); // landscape, 320 x 240
+    tft.setRotation(3); // landscape, 320 x 240 (MADCTL 0xA0, like HomePlanner; 1 = turned by 180 degrees)
     tft.setSwapBytes(true);
     tft.fillScreen(TFT_BLACK);
     if (!fb) { // no PSRAM: wrong board or wrong build options
@@ -609,6 +594,9 @@ void setup()
 
     prefs.begin("display", false);
     loadSettings();
+    if (!settings.cal.valid) // LilyGO's default calibration until the user makes one (Réglages -> Tactile)
+        settings.cal = touchcal_from_edges(TOUCH_RAW90_LEFT, TOUCH_RAW90_RIGHT, TOUCH_RAWD0_TOP, TOUCH_RAWD0_BOTTOM, true,
+                                           SCR_W, SCR_H);
     setBrightness(settings.bright);
     Canvas cv(fb, SCR_W, SCR_H);
     ui_draw_splash(cv, FW_VERSION, "Démarrage…", nullptr);
@@ -641,8 +629,6 @@ void setup()
     push();
     Serial.printf("esp-tracker display %s  (HELP pour les commandes)\n", FW_VERSION);
     delay(1200);
-
-    if (!settings.cal.valid) calibrateTouch();
 }
 
 void loop()

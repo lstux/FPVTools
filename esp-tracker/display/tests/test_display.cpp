@@ -267,6 +267,15 @@ static void test_touchcal()
     CHECK(abs(x - 200) <= 1 && abs(y - 120) <= 1);
     touchcal_map(c, 0, 0, 320, 240, &x, &y); // clamped
     CHECK(x >= 0 && x < 320 && y >= 0 && y < 240);
+    // from the edge readings (HomePlanner / LilyGO default for the T-HMI): raw 0x90 3754..622 = x 0..319
+    TouchCal e = touchcal_from_edges(3754, 622, 570, 3576, true, 320, 240);
+    CHECK(e.valid && e.swap);
+    touchcal_map(e, 570, 3754, 320, 240, &x, &y);   // rawX (0xD0) = top, rawY (0x90) = left
+    CHECK(x == 0 && y == 0);
+    touchcal_map(e, 3576, 622, 320, 240, &x, &y);
+    CHECK(x == 319 && y == 239);
+    touchcal_map(e, (570 + 3576) / 2, (3754 + 622) / 2, 320, 240, &x, &y);
+    CHECK(abs(x - 160) <= 1 && abs(y - 120) <= 1);
     // stylus slipped: same point three times
     int16_t sx[3] = {1000, 1005, 1002}, sy[3] = {2000, 2003, 1999};
     CHECK(!touchcal_solve(sx, sy, &c));

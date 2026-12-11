@@ -32,6 +32,19 @@ bool touchcal_solve(const int16_t rx[3], const int16_t ry[3], TouchCal *out)
     return true;
 }
 
+TouchCal touchcal_from_edges(int left, int right, int top, int bottom, bool swap, int w, int h)
+{
+    TouchCal c;
+    memset(&c, 0, sizeof(c));
+    c.swap = swap ? 1 : 0;
+    c.xr0 = (int16_t)lroundf(left + (float)(right - left) * CAL_X0 / (w - 1));
+    c.xr1 = (int16_t)lroundf(left + (float)(right - left) * CAL_X1 / (w - 1));
+    c.yr0 = (int16_t)lroundf(top + (float)(bottom - top) * CAL_Y0 / (h - 1));
+    c.yr1 = (int16_t)lroundf(top + (float)(bottom - top) * CAL_Y1 / (h - 1));
+    c.valid = (c.xr0 != c.xr1 && c.yr0 != c.yr1) ? 1 : 0;
+    return c;
+}
+
 void touchcal_map(const TouchCal &c, int rawX, int rawY, int w, int h, int *x, int *y)
 {
     int a = c.swap ? rawY : rawX, b = c.swap ? rawX : rawY;
