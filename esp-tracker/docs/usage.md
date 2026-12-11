@@ -185,6 +185,13 @@ Open <http://127.0.0.1:8080>. Useful options:
 The serial port is opened with DTR/RTS low so it does not reset the board. If the tracker is unplugged the
 application keeps retrying and reconnects by itself.
 
+### On a phone or tablet, without a computer
+
+The same interface runs as a web app that reads the board's USB port from Chrome: plug an ESP32-C3 or S3 board with
+native USB into the phone (OTG cable), open `<site>/cockpit/` (published by the Pages workflow), tap *Tracker →
+Connect*. On Android up to 16 only boards with native USB work (no CH340 / CP2102 chip). Details and limits:
+[`../webapp/README.md`](../webapp/README.md).
+
 ### Video from the goggles or VRX
 
 Walksnail Avatar / Avatar VRX / Ascent Pro and HDZero goggles or VRX have an HDMI output. A cheap HDMI → USB capture
