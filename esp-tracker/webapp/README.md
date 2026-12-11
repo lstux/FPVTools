@@ -29,7 +29,8 @@ and uses WebUSB, as ESP Web Tools does.)
 On a phone the safest choice is a board whose USB-C goes straight into the ESP32 (C3 "Super Mini", S3 mini…); boards
 with a CP2102 / CH340 chip should work too (same drivers as the web flasher). The port is opened with DTR and RTS low,
 as on a computer: on ESP boards these lines drive EN and IO0, and raising them can leave the chip in its bootloader. Flash it once from a computer, with the [web flasher](../../flasher.html) or
-PlatformIO, and bind it (`BIND <phrase>` in the console panel works from the phone too). The page reconnects by itself
+PlatformIO, and bind it: *Tracker → Bind (ExpressLRS)* takes the bind phrase from the phone (the board keeps only the UID,
+the page keeps nothing; the board restarts and the app reconnects). The page reconnects by itself
 to a board it was allowed to use, and keeps the screen on while connected.
 
 **Home:** with no home set, the app takes the drone's position the first time it has a good GPS fix while disarmed

@@ -210,6 +210,23 @@
       if (num(m)) sendCmd(`SET compass_mount ${m}`);
     };
     $('btn-home-clear').onclick = () => sendCmd('HOME CLEAR');
+    $('btn-bind-show').onclick = () => {
+      // a text field drawn as dots rather than a password field: the browser must not offer to save the phrase
+      const masked = $('in-bind').classList.toggle('masked');
+      $('btn-bind-show').textContent = masked ? 'Show' : 'Hide';
+    };
+    $('bindform').onsubmit = (e) => {
+      e.preventDefault();
+      const i = $('in-bind');
+      const phrase = i.value.trim();
+      i.value = ''; // never kept in the page
+      i.classList.add('masked');
+      $('btn-bind-show').textContent = 'Show';
+      if (!phrase) { localError('Enter the bind phrase'); return; }
+      if (/[\r\n]/.test(phrase)) { localError('The bind phrase must be on one line'); return; }
+      appendConsole([{ t: Date.now() / 1000, kind: 'raw', text: 'Bind sent: the tracker stores the new UID and restarts' + (Station.kind === 'server' ? '' : ' (the app reconnects by itself, else tap Tracker)') }]);
+      sendCmd('BIND ' + phrase);
+    };
     $('btn-home-map').onclick = () => setPlacingHome(!placingHome);
     $('btn-home-geo').onclick = () => {
       if (!window.isSecureContext || !navigator.geolocation) { localError('Device location needs https or http://localhost'); return; }
@@ -465,6 +482,7 @@
     set('v-fw', hello ? `${hello.fw} (${hello.chip})` : '–');
     set('v-espnow', hello ? (hello.espnow ? 'listening' : hello.uid ? 'failed to start' : 'off: no UID, use BIND') : '–');
     set('v-uid', hello && hello.uid ? hello.uid : hello ? 'not set' : '–');
+    set('v-uid2', hello && hello.uid ? hello.uid : hello ? 'not set: enter the bind phrase below' : '–');
     set('v-pk', stat ? `${stat.espnow} ESP-NOW, ${stat.msp_ok} MSP, ${stat.crsf_ok} CRSF` : '–');
     set('v-err', stat ? `${stat.msp_bad} MSP, ${stat.crsf_bad} CRSF, ${stat.dropped} dropped` : '–');
 
