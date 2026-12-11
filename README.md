@@ -61,7 +61,7 @@ release anymore, use the web app). Adding a tool = adding a `tools/<name>.conf` 
 The pages at the root (`index.html` field weather map, `liens.html`, `outils.html`, `projets.html` description of the
 projects, `flasher.html` browser flasher for the esp-tracker firmware) are published by
 [`.github/workflows/pages.yml`](.github/workflows/pages.yml): it runs the tests, builds the four firmware environments
-with PlatformIO, turns them into flashable images with their [ESP Web Tools](https://github.com/esphome/esp-web-tools)
+(and the T-HMI screen) with PlatformIO, turns them into flashable images with their [ESP Web Tools](https://github.com/esphome/esp-web-tools)
 manifests (`.github/pages/`) and deploys everything on every push to `main`. One-time setting in the repository:
 *Settings → Pages → Source: GitHub Actions*. On a pull request the site is built but not deployed.
 `.github/pages/build-site.sh <out> [firmware dir]` assembles it locally.
@@ -72,7 +72,8 @@ manifests (`.github/pages/`) and deploys everything on every push to `main`. One
 [`esp-tracker/`](esp-tracker) is not an installable configurator but a small project of its own: an ESP32 receives
 the ExpressLRS Backpack telemetry (GPS included), drives a pan/tilt antenna tracker (optionally with its own GPS,
 compass and barometer, and a status screen on the LilyGO TTGO TS), and a Python web application shows a cockpit-style
-ground station: goggles/VRX video with a head-up display, map, telemetry, flying weather. See [`esp-tracker/README.md`](esp-tracker/README.md) and
+ground station: goggles/VRX video with a head-up display, map, telemetry, flying weather. A LilyGO T-HMI can also
+be a stand-alone telemetry screen (HUD, offline map, link), see [`esp-tracker/display/`](esp-tracker/display). See [`esp-tracker/README.md`](esp-tracker/README.md) and
 [`esp-tracker/docs/usage.md`](esp-tracker/docs/usage.md).
 
 

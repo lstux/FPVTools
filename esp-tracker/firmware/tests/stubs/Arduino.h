@@ -28,6 +28,10 @@ struct HWSerialStub {
     int read();
     void flush();
     void setTxTimeoutMs(uint32_t ms);
+    // used by the display firmware
+    int printf(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+    size_t print(const char *s);
+    size_t println(const char *s);
 };
 extern HWSerialStub Serial;
 

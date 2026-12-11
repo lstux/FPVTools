@@ -1,0 +1,132 @@
+# esp-tracker display (LilyGO T-HMI)
+
+A stand-alone telemetry screen for ExpressLRS drones: a LilyGO **T-HMI** listens to the radio's Backpack over
+ESP-NOW, exactly like the [tracker](../firmware), and shows a HUD, a map with the drone's position, the flight
+data and the radio link. No servo, no PC, no phone: the board, a USB power bank (or its own LiPo) and, for the map,
+a micro-SD card.
+
+> **Status: written and tested on a PC only.** The logic and every page are unit-tested and rendered on a PC
+> (pictures below come from the real drawing code), the hardware glue is syntax-checked against stub headers,
+> and GitHub Actions builds it with PlatformIO. It has **not run on a T-HMI yet**.
+
+| HUD | Map | Data |
+| --- | --- | --- |
+| ![HUD](docs/01-hud.png) | ![Map](docs/02-map.png) | ![Data](docs/04-data.png) |
+| **Link** | **Settings** | **Link lost: last position** |
+| ![Link](docs/05-link.png) | ![Settings](docs/06-setup.png) | ![Lost](docs/08-map-lost.png) |
+
+(The map tiles in these pictures are made up by the tests; on the board they come from your SD card.)
+
+## Hardware
+
+LilyGO T-HMI: ESP32-S3R8 (8 MB PSRAM), 16 MB flash, 2.8" ST7789 320×240 on an 8-bit parallel bus, XPT2046
+resistive touch with a stylus, micro-SD (SDMMC 1-bit), BOOT button, side button, LiPo connector. Nothing to wire.
+Pins are in [`include/board.h`](include/board.h) (from LilyGO's [T-HMI repository](https://github.com/Xinyuan-LilyGO/T-HMI)).
+
+## The SD card: same as BikeCopilot
+
+The card layout is the one of [CYD-BikeCopilot](https://github.com/lstux/CYD-BikeCopilot) (`OSM-tiles/`), so one card
+works in both projects:
+
+```
+/tiles_dark/<z>/<x>/<y>.raw     256×256, RGB565 big-endian (131072 bytes), OpenStreetMap numbering
+/tiles_light/<z>/<x>/<y>.raw    same, light theme (for bright sunlight)
+/route.gpx                      optional: drawn on the map (track or route points)
+/fpvlog/0001.csv ...            written by this firmware: one flight log per flight (see below)
+```
+
+Make the tiles with BikeCopilot's tools, from that repository's root:
+
+```sh
+pip install pillow numpy
+python3 OSM-tiles/make_tiles.py --bbox LAT1 LON1 LAT2 LON2 --zoom 13 14 15 16 17 --out sd/
+# or choose the areas on OSM-tiles/tiles-manager.html, which writes the commands for you
+```
+
+and copy the content of `sd/` to the root of the card (FAT32). Respect the
+[OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/): small areas (your flying fields),
+no bulk download. The firmware tries the zoom level you choose on the map (13 to 17 are the useful ones);
+missing tiles are drawn as a faint grid, positions are still shown.
+
+## Flash
+
+* **From the browser:** the project web site's *Flasher* page ([`flasher.html`](../../flasher.html), published by
+  GitHub Actions), board "Écran LilyGO T-HMI". Chrome, Edge or Opera.
+* **Or build it:** `cd esp-tracker/display && pio run -e thmi -t upload`. If the board is not seen, hold BOOT,
+  press RST, release BOOT, try again, then press RST after flashing.
+
+## First start
+
+1. **Touch calibration:** three crosses, tap each one with the stylus (press BOOT to skip; touch then stays off
+   until you calibrate from *Réglages → Tactile* or the `CAL` command). It runs by itself the first time.
+2. **Bind:** open a serial console on the USB port (ESP Web Tools' "Logs & console", `pio device monitor`, or any
+   terminal at 115200) and type `BIND <your bind phrase>`, the phrase of your TX module and receiver. The board
+   derives the ExpressLRS UID, stores it and restarts. The phrase itself is not kept (and is shown as `BIND ***`).
+   `UID a1b2c3d4e5f6` does the same with the UID directly.
+3. **Radio:** *ExpressLRS Lua → Backpack → Telemetry → ESPNOW* (ExpressLRS 3.4.0 or later), as for the tracker
+   ([usage guide](../docs/usage.md#4-configure-the-radio-gx12--any-elrs-tx-with-a-backpack)).
+
+**With the tracker at the same time:** give both the same bind phrase. The Backpack sends to one address (the UID)
+and both boards take that address, so both receive every packet.
+
+## Using it
+
+Tabs at the bottom; the side button goes to the next page, BOOT to the previous one.
+The status bar shows the flight mode (green dot = armed), the flight timer or the most urgent warning
+(no link, telemetry lost, battery critical / low, weak link, few satellites), the pack voltage (colour per cell),
+the link quality and the satellites.
+
+* **HUD:** artificial horizon (needs the attitude telemetry, Betaflight/INAV send it), pitch ladder, bank scale,
+  heading tape with the home bearing (magenta), speed (km/h) and altitude (m above home) tapes, vertical speed,
+  arrow and distance to home, consumption.
+* **Carte:** tiles from the card, north up, centred on the drone. Drone (yellow arrow), home (magenta house, or a
+  magenta pointer on the edge when it is off screen), breadcrumb trail, `route.gpx`, scale bar. `+` / `-` zoom;
+  drag to look around, the target button comes back to the drone. When the link is lost the drone becomes a red `?`
+  at its last known position.
+* **Données:** altitude (baro when the FC sends it, else GPS), speed, distance, vertical speed, bearing home,
+  timer, battery per cell, consumption, satellites, maxima, current or **last known position**.
+* **Lien:** link quality, RSSI, SNR, antenna, TX power, RF mode, downlink, ESP-NOW packets per second, 60 s history.
+* **Réglages:** dark / light tiles, brightness, flight log on/off, *Départ ici* (home = drone's position now),
+  reset the timer and maxima, touch calibration, UID / SD / version / board battery.
+
+**Home** is the drone's position before arming (it follows the drone until you arm, then stays). If the flight mode
+is not in the telemetry, the first good GPS fix is used. **Hold the side button 2 s** to switch the board off when it
+runs on its battery.
+
+**Finding a lost drone:** the last good GPS position is kept on screen and stored in flash (every 10 s while it moves,
+and as soon as the GPS stops), so it survives a reboot. `LAST` in the console prints it with an OpenStreetMap link.
+
+## Flight log
+
+With *Journal SD* on, each arming opens `/fpvlog/NNNN.csv` (5 lines per second, kept 10 s after disarming or losing
+the link): time, armed, mode, position, satellites, GPS and relative altitude, vertical speed, speed, heading, pitch,
+roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fields = no fresh value.
+
+## Console commands
+
+`HELP`, `STAT`, `BIND <phrase>`, `UID <hex>`, `UNBIND`, `THEME DARK|LIGHT`, `BRIGHT 1-16`, `LOG ON|OFF`,
+`CELLS 0-14` (battery cells, 0 = guess from the first voltage), `PAGE 0-4`, `CAL`, `HOME`, `LAST`, `RESET`, `REBOOT`.
+
+## How it is made
+
+* `lib/display_core/`: everything without hardware access, plain C++11, tested on a PC: telemetry model (home,
+  statistics, alerts, trail), tile cache and map composition, GPX reader, touch calibration, settings, console,
+  CSV log, and a small anti-aliased renderer (`canvas`) that draws every page into an RGB565 frame buffer.
+  The fonts are B612 (the cockpit font of the web ground station), converted by `tools/make_fonts.py`.
+* `src/main.cpp`: the T-HMI glue: ESP-NOW (same code as the tracker), TFT_eSPI only to push the frame buffer,
+  XPT2046 touch, SDMMC, buttons, backlight, NVS.
+* The CRSF / MSP / bind-phrase code is the tracker's (`../firmware/lib/tracker_core`).
+* Frame buffer (150 KB) and tile cache (24 tiles, 3 MB) live in PSRAM; HUD redrawn at 20 fps, map at 8, other pages at 4.
+
+```sh
+make -C tests test     # unit tests
+make -C tests shots    # renders every page to tests/build/png (needs Python + Pillow)
+make -C tests syntax   # compile check of src/ against stub headers
+```
+
+## Not verified yet (first things to check on the board)
+
+* Colours swapped red/blue → change `-DTFT_RGB_ORDER=TFT_BGR` to `TFT_RGB` in `platformio.ini`.
+* Mirrored or rotated picture → `tft.setRotation(1)` in `setup()` (3 is the other landscape).
+* Side button reversed (page changes on its own) → `PIN_BTN_OK` active level in `main.cpp`.
+* Backlight dimming steps, battery voltage divider (×2), SD card speed on big tile areas.

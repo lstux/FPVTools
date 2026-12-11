@@ -158,7 +158,7 @@ table.pins th{color:var(--mut); font-weight:700}
 </header>
 
 <main class="wrap">
-  <p class="intro">Installe le firmware d'esp-tracker sur un ESP32 branché en USB, directement depuis le navigateur (ESP Web Tools). Rien n'est installé sur l'ordinateur et ta phrase de liaison n'est jamais demandée ici : tu la saisiras ensuite dans la console de la carte.</p>
+  <p class="intro">Installe le firmware d'esp-tracker (ou de l'écran T-HMI) sur un ESP32 branché en USB, directement depuis le navigateur (ESP Web Tools). Rien n'est installé sur l'ordinateur et ta phrase de liaison n'est jamais demandée ici : tu la saisiras ensuite dans la console de la carte.</p>
   <div class="status" id="status" role="status">Vérification du navigateur…</div>
 
   <details class="cat" id="cartes" open>
@@ -176,7 +176,7 @@ table.pins th{color:var(--mut); font-weight:700}
     <ul>
       <li>Les broches (servos, I²C, GPS) sont fixées à la compilation, voir le tableau de ta carte ci-dessus. Si ton câblage est différent, compile toi-même avec PlatformIO en changeant les <code>PIN_*</code> dans <code>platformio.ini</code>.</li>
       <li>Cocher « Effacer » efface aussi la configuration enregistrée (UID, position de départ, calibration de la boussole).</li>
-      <li><strong>ESP32-C3 et S2 (USB natif)</strong> : si aucun port n'apparaît, maintiens BOOT, appuie sur RESET, relâche, puis réessaie. Après le flash, débranche et rebranche.</li>
+      <li><strong>ESP32-C3, S2 et T-HMI (USB natif)</strong> : si aucun port n'apparaît, maintiens BOOT, appuie sur RESET, relâche, puis réessaie. Après le flash, débranche et rebranche.</li>
       <li><strong>ESP32 classique et TTGO TS</strong> : si la fenêtre reste sur « Connexion… », maintiens BOOT jusqu'au début de l'écriture.</li>
       <li>Câble USB <strong>de données</strong>, pas un câble de charge seule. Sous Linux, ton utilisateur doit être dans le groupe <code>dialout</code>.</li>
     </ul>
@@ -242,7 +242,8 @@ table.pins th{color:var(--mut); font-weight:700}
     esp32c3:{n:"ESP32-C3",d:"DevKitM-1 et cartes compatibles, USB natif. C'est la carte de départ.",pins:[["Servo pan",4],["Servo tilt",5],["I²C SDA / SCL","6 / 7"],["GPS RX",20]]},
     esp32s2:{n:"ESP32-S2",d:"Saola-1 et cartes compatibles, USB natif.",pins:[["Servo pan",5],["Servo tilt",6],["I²C SDA / SCL","8 / 9"],["GPS RX",18]]},
     esp32:{n:"ESP32 classique",d:"Carte de développement ESP32 (DevKit), puce USB-série CP210x ou CH340.",pins:[["Servo pan",25],["Servo tilt",26],["I²C SDA / SCL","21 / 22"],["GPS RX",16]]},
-    ttgo_ts:{n:"LilyGO TTGO TS v1.2",d:"ESP32 avec écran 1,8″ et 3 boutons : de quoi vérifier le tracker sans PC.",pins:[["Servo pan",26],["Servo tilt",33],["I²C SDA / SCL","21 / 22"],["GPS RX",32],["Boutons","34 / 35 / 39"]]}
+    ttgo_ts:{n:"LilyGO TTGO TS v1.2",d:"ESP32 avec écran 1,8″ et 3 boutons : de quoi vérifier le tracker sans PC.",pins:[["Servo pan",26],["Servo tilt",33],["I²C SDA / SCL","21 / 22"],["GPS RX",32],["Boutons","34 / 35 / 39"]]},
+    thmi:{n:"Écran LilyGO T-HMI",d:"Pas un tracker : un écran de télémétrie autonome (HUD, carte depuis la SD, lien radio). Rien à câbler.",pins:[["Carte SD","tuiles BikeCopilot"],["Console","USB : BIND <phrase>"]]}
   };
   function el(t,c,x){var e=document.createElement(t); if(c)e.className=c; if(x!=null)e.textContent=x; return e}
   function kb(n){return (n/1024).toFixed(0)+" Ko"}

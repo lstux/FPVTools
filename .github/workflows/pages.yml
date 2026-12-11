@@ -43,6 +43,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Cœur du firmware (PC) et syntaxe du code Arduino
         run: make -C esp-tracker/firmware/tests test syntax
+      - name: Écran T-HMI (PC) et syntaxe du code Arduino
+        run: make -C esp-tracker/display/tests test syntax
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -57,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [esp32c3, esp32s2, esp32, ttgo_ts]
+        env: [esp32c3, esp32s2, esp32, ttgo_ts, thmi]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
