@@ -134,6 +134,19 @@
         <div class="row">
           <button id="btn-save" title="Store home, offset and limits in the tracker's flash">Save to tracker</button>
         </div>
+
+        <h3>Bind (ExpressLRS)</h3>
+        <dl class="readout">
+          <dt>Bound UID</dt><dd id="v-uid2">–</dd>
+        </dl>
+        <form id="bindform" class="row" autocomplete="off" data-lpignore="true">
+          <label>Bind phrase of the TX module and receiver
+            <input id="in-bind" class="masked" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="94" placeholder="phrase">
+          </label>
+          <button type="button" id="btn-bind-show" class="quiet" title="Show / hide the phrase">Show</button>
+          <button type="submit" id="btn-bind">Bind</button>
+        </form>
+        <p class="note" id="bind-note">The tracker derives its UID from the phrase, stores the UID and restarts. The phrase itself is not kept anywhere: not on the board, not in this page.</p>
       </section>
 
       <!-- ===================================================================== weather -->

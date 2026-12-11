@@ -44,6 +44,8 @@ button.small { padding: 2px 8px; font-size: 12px; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 input, select { padding: 5px 7px; }
 input[type="number"] { width: 7.5em; font-family: var(--num); }
+input.masked { -webkit-text-security: disc; text-security: disc; }
+#in-bind { width: 16em; max-width: 100%; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
 a { color: var(--cyan); }
 
