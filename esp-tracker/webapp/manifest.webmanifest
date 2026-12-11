@@ -1,0 +1,16 @@
+{
+  "name": "ESP Tracker cockpit",
+  "short_name": "Cockpit",
+  "description": "ExpressLRS telemetry from an ESP32 tracker board on USB: HUD, map, weather, tracker control.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1016",
+  "theme_color": "#1d232b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

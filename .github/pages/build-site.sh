@@ -21,6 +21,8 @@ for F in index.html liens.html outils.html projets.html flasher.html kiosk.js; d
   cp "${F}" "${OUT}/"
 done
 cp -R vendor/leaflet "${OUT}/vendor/leaflet"
+# Cockpit esp-tracker autonome (PWA : le navigateur lit le port USB de la carte)
+sh esp-tracker/webapp/build.sh "${OUT}/cockpit"
 : > "${OUT}/.nojekyll"
 
 # ESP Web Tools (Apache-2.0)
