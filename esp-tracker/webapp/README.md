@@ -1,0 +1,51 @@
+# Cockpit web app (phone, tablet, no computer)
+
+The ground station page of the [backend](../backend) without the Python program: Chrome reads the tracker board's USB
+port itself. Plug an **ESP32-C3 or ESP32-S3 "mini" board** running the esp-tracker firmware into the phone or the
+tablet with an OTG cable, open the page, tap **Connect** (the *Tracker* box at the top left), choose the board. HUD,
+map, telemetry, flight statistics, weather and the tracker controls work as with the backend; servos are optional,
+so a bare C3 is a pocket telemetry receiver.
+
+Published by the repository's Pages workflow at **`<site>/cockpit/`** (for this repository:
+`https://lstux.github.io/FPVTools/cockpit/`). Chrome offers to install it ("Add to home screen" / "Install app"):
+it then opens full screen in landscape and works without network, apart from the map tiles never seen before and the
+weather. **Try it without hardware: `cockpit/?sim`** (or `?sim=47.47,-0.56` to fly somewhere else).
+
+> **Status:** tested in desktop Chromium with a simulated tracker, a fake Web Serial port fed with the firmware's
+> events and a fake WebUSB chooser. **Not tried on a phone with a real board yet.** Open
+> [`../tools/webtest.html`](../tools/webtest.html) on the phone first: it says whether Web Serial / WebUSB see the board.
+
+## How the browser reaches the board
+
+| Browser | Path | Boards |
+| --- | --- | --- |
+| Chrome / Edge on a computer, Chrome on Android 17+ | Web Serial API | any (native USB, CP210x, CH340…) |
+| Chrome on Android up to 16 | WebUSB + Google's [web-serial-polyfill](https://github.com/google/web-serial-polyfill) | **native USB CDC only**: ESP32-C3, ESP32-S3 (and S2) through their own USB port |
+| Firefox, Safari, iPhone / iPad | none | — |
+
+So for a phone today: a board whose USB-C goes straight into the ESP32 (C3 "Super Mini", S3 mini, the T-HMI…), not
+one with a separate USB-serial chip. Flash it once from a computer, with the [web flasher](../../flasher.html) or
+PlatformIO, and bind it (`BIND <phrase>` in the console panel works from the phone too). The page reconnects by itself
+to a board it was allowed to use, and keeps the screen on while connected.
+
+**Home:** with no home set, the app takes the drone's position the first time it has a good GPS fix while disarmed
+(it sits next to you before take-off). *Tracker → Use this device* sets it to the phone's position instead.
+
+## What differs from the backend
+
+* No goggles video from the ground station (there is none). *Display → Video → Camera on this device* can show a
+  UVC capture dongle if the phone supports it (USB-C phones with a hub: one port for the board, one for the dongle).
+* Weather straight from Open-Meteo; the last forecast is kept in the browser for the field without network.
+* Map tiles: online OpenStreetMap; every tile displayed once is kept by the service worker (up to 4000) so the field
+  you looked at at home is there offline. No bulk download (OSM tile policy).
+* The flight GPX (*Link → Download GPX*) is made in the browser.
+
+## Files
+
+* `station-local.js`: the transport. It replaces the backend's `static/station.js` (HTTP + WebSocket) and gives
+  `app.js` the same `window.Station` object: serial / WebUSB, a JavaScript copy of the backend's state, weather and
+  command checks, the simulator. `app.js`, `hud.js`, the page and the styles are the backend's, unchanged.
+* `build.sh <out>`: assembles the app (backend's page + this transport + manifest, icons, service worker, polyfill).
+* `sw.js`: service worker (offline app, tile cache). `vendor/web-serial-polyfill/`: Apache-2.0, Google LLC.
+* `tests/station.test.js`: `node --test esp-tracker/webapp/tests/station.test.js` (state rebuilt from the firmware's
+  event fixtures, weather identical to the Python backend's on the sample answer, commands, simulator).

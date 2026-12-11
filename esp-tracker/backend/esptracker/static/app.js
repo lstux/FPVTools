@@ -157,14 +157,9 @@
   // ------------------------------------------------------------------------------ commands
   async function sendCmd(line) {
     try {
-      const r = await fetch('/api/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ line }) });
-      if (!r.ok) {
-        let detail = r.statusText;
-        try { detail = (await r.json()).detail || detail; } catch (_) { /* keep statusText */ }
-        appendConsole([{ t: Date.now() / 1000, kind: 'err', text: `${line.split(' ')[0]}: ${detail}` }]);
-      }
+      await Station.send(line);
     } catch (err) {
-      appendConsole([{ t: Date.now() / 1000, kind: 'err', text: String(err) }]);
+      appendConsole([{ t: Date.now() / 1000, kind: 'err', text: `${line.split(' ')[0]}: ${err.message || err}` }]);
     }
   }
 
@@ -201,7 +196,7 @@
     $('btn-fit').onclick = () => {
       if (trail.getLatLngs().length > 1) { setFollow(false); map.fitBounds(trail.getBounds().pad(0.2)); }
     };
-    $('btn-clear').onclick = () => fetch('/api/track/clear', { method: 'POST' });
+    $('btn-clear').onclick = () => Station.clearTrack();
 
     $('btn-home-drone').onclick = () => sendCmd('HOME DRONE');
     $('btn-home-tgps').onclick = () => sendCmd('HOME GPS');
@@ -631,10 +626,10 @@
       img.onerror = () => {
         img.dataset.ok = '';
         img.removeAttribute('src');
-        fetch('/api/video').then((r) => r.json()).then((v) => videoNote('Video: ' + (v.error || 'no picture yet') + ', retrying')).catch(() => videoNote('Video: ground station unreachable'));
+        Station.videoInfo().then((v) => videoNote('Video: ' + (v.error || 'no picture yet') + ', retrying')).catch(() => videoNote('Video: ground station unreachable'));
         videoRetry = setTimeout(startVideo, 3000);
       };
-      img.src = '/video.mjpg?t=' + Date.now();
+      img.src = Station.videoStreamUrl();
       return;
     }
 
@@ -668,7 +663,7 @@
 
   async function refreshVideoInfo() {
     try {
-      const v = await (await fetch('/api/video')).json();
+      const v = await Station.videoInfo();
       const devs = (v.devices || []).map((x) => `${x.path} (${x.name})`).join(', ') || 'none found';
       const line = v.enabled
         ? `Ground station: ${v.device || v.spec}, ${v.size} at ${v.fps} fps, ${v.running ? `${v.measured_fps} fps received` : 'idle'}${v.error ? `. Problem: ${v.error}` : ''}. Capture devices: ${devs}.`
@@ -698,12 +693,12 @@
     wxLoading = true;
     wxLastTry = Date.now();
     try {
-      const r = await fetch('/api/weather' + (force ? '?refresh=1' : ''));
-      const body = await r.json();
+      const r = await Station.weather(force);
+      const body = r.body;
       if (!r.ok) {
         $('wx-error').classList.toggle('hidden', r.status === 400);
         $('wx-empty').classList.toggle('hidden', r.status !== 400 || !!weather);
-        set('wx-error', 'Forecast unavailable: ' + (body.detail || r.statusText));
+        set('wx-error', 'Forecast unavailable: ' + (body.detail || 'HTTP ' + r.status));
       } else {
         weather = body;
         weather.fetchedLocal = Date.now() / 1000;
@@ -826,20 +821,15 @@
 
   // ------------------------------------------------------------------------------ websocket
   function connect() {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws`);
-    ws.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data);
-      state = msg.state;
-      applyTrack(msg.track);
-      appendConsole(msg.console);
-      render();
-    };
-    ws.onclose = () => {
-      ann('a-conn', 'no server', 'warning', 'The ground station program is not reachable');
-      setTimeout(connect, 1500);
-    };
-    ws.onerror = () => ws.close();
+    Station.connect(
+      (msg) => {
+        state = msg.state;
+        applyTrack(msg.track);
+        appendConsole(msg.console);
+        render();
+      },
+      (why) => ann('a-conn', Station.kind === 'server' ? 'no server' : 'offline', 'warning', why),
+    );
   }
 
   function tickClock() {
@@ -848,8 +838,7 @@
   }
 
   // ------------------------------------------------------------------------------ start
-  fetch('/api/config')
-    .then((r) => r.json())
+  Station.config()
     .then((c) => {
       cfg = c;
       if (prefs.video === null || (prefs.video === 'server' && !cfg.video)) prefs.video = cfg.video ? 'server' : 'off';

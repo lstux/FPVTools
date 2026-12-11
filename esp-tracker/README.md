@@ -10,6 +10,8 @@ An antenna tracker and ground station for ExpressLRS drones, built around a chea
   a GPS module finds the home position, a compass (+ accelerometer) finds north, a barometer reports
   the field pressure. The LilyGO TTGO TS build shows the state on its screen, so you can check it
   without a computer.
+* **Phone or tablet.** The cockpit also runs as an installable web app: plug an ESP32-C3/S3 mini into the phone
+  (OTG) and Chrome reads its USB port, no computer. See [`webapp/`](webapp).
 * **Pocket screen.** A LilyGO T-HMI (2.8" touch screen) shows the same telemetry on its own: HUD, map with
   offline tiles, data and radio link, flight log on its SD card. See [`display/`](display).
 * **Live ground station.** The ESP32 forwards everything as JSON lines over USB. A small Python
@@ -35,6 +37,7 @@ flowchart LR
 | Path | What |
 | --- | --- |
 | [`firmware/`](firmware) | PlatformIO project for ESP32-C3, ESP32-S2 and classic ESP32. Portable logic in `lib/tracker_core` is unit tested on a PC. |
+| [`webapp/`](webapp) | The same cockpit as a web app for a phone or tablet: Chrome reads the board's USB port (OTG), no Python program. Published at `<site>/cockpit/`, `?sim` to try it. |
 | [`display/`](display) | Stand-alone telemetry screen on a LilyGO T-HMI: HUD, map from SD tiles (same card as BikeCopilot), data, link. Listens to the Backpack like the tracker, no PC needed. |
 | [`backend/`](backend) | Python package `esptracker` (FastAPI + pyserial) with the web UI, a flight simulator and log replay. |
 | [`docs/usage.md`](docs/usage.md) | **Start here**: wiring, flashing, radio/Backpack setup, running the app, calibration, troubleshooting. |

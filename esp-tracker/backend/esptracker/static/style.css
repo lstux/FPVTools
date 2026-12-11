@@ -2,10 +2,10 @@
    green = normal, amber = caution, red = warning, cyan = selected / target values,
    magenta = navigation (home), yellow = own aircraft. Everything else stays grey. */
 
-@font-face { font-family: "B612"; src: url("/static/vendor/b612/b612-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "B612"; src: url("/static/vendor/b612/b612-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "B612 Mono"; src: url("/static/vendor/b612/b612-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "B612 Mono"; src: url("/static/vendor/b612/b612-mono-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "B612"; src: url("vendor/b612/b612-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "B612"; src: url("vendor/b612/b612-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "B612 Mono"; src: url("vendor/b612/b612-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "B612 Mono"; src: url("vendor/b612/b612-mono-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
 :root {
   --bezel: #1d232b;

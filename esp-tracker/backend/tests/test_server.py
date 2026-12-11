@@ -62,6 +62,11 @@ def test_index_and_static(env):
     assert client.get("/static/style.css").status_code == 200
     assert client.get("/static/vendor/leaflet/leaflet.js").status_code == 200
     assert client.get("/static/vendor/leaflet/images/marker-icon.png").status_code == 200
+    # relative links (the same page is also published as the stand-alone web app), transport before app.js
+    page = r.text
+    assert '"/static/' not in page
+    assert page.index('"static/station.js"') < page.index('"static/app.js"')
+    assert client.get("/static/station.js").status_code == 200
 
 
 def test_config_and_state(env):
@@ -235,7 +240,7 @@ def test_weather_disabled(env):
 def test_kiosk_script_is_served_and_loaded_first(env):
     _st, _src, client = env
     page = client.get("/").text
-    assert page.index("/static/kiosk.js") < page.index("/static/app.js")
-    assert page.index("/static/kiosk.js") < page.index("</head>")
+    assert page.index('"static/kiosk.js"') < page.index('"static/app.js"')
+    assert page.index('"static/kiosk.js"') < page.index("</head>")
     r = client.get("/static/kiosk.js")
     assert r.status_code == 200 and "esptracker-kiosk" in r.text
