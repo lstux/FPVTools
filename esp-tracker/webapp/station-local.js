@@ -439,8 +439,11 @@
     if (!polyfill) polyfill = (await import('./vendor/web-serial-polyfill/serial.js')).serial;
     return polyfill;
   }
-  const hasNativeSerial = () => !!navigator.serial;
+  // Chrome on Android has a navigator.serial that only lists *Bluetooth* serial ports: USB boards must go through
+  // WebUSB there (ESP Web Tools does the same). Elsewhere the real Web Serial API is preferred.
+  const isAndroid = () => /Android/i.test(navigator.userAgent);
   const hasUsb = () => !!navigator.usb;
+  const hasNativeSerial = () => !!navigator.serial && !(isAndroid() && hasUsb());
 
   // The "Tracker" annunciator becomes the USB button: tap to connect / disconnect.
   function setStatus(text, level) {

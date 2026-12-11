@@ -19,8 +19,11 @@ weather. **Try it without hardware: `cockpit/?sim`** (or `?sim=47.47,-0.56` to f
 
 | Browser | Path | Boards |
 | --- | --- | --- |
-| Chrome / Edge on a computer, Chrome on Android 17+ | Web Serial API | any (native USB, CP210x, CH340…) |
-| Chrome on Android up to 16 | WebUSB + Google's [web-serial-polyfill](https://github.com/google/web-serial-polyfill) | **native USB CDC only**: ESP32-C3, ESP32-S3 (and S2) through their own USB port |
+| Chrome / Edge on a computer | Web Serial API | any (native USB, CP210x, CH340…) |
+| Chrome on Android | WebUSB + Google's [web-serial-polyfill](https://github.com/google/web-serial-polyfill) | **native USB CDC only**: ESP32-C3, ESP32-S3 (and S2) through their own USB port |
+
+(Chrome on Android also has a `navigator.serial`, but it only lists Bluetooth serial ports: the app ignores it there
+and uses WebUSB, as ESP Web Tools does.)
 | Firefox, Safari, iPhone / iPad | none | — |
 
 So for a phone today: a board whose USB-C goes straight into the ESP32 (C3 "Super Mini", S3 mini, the T-HMI…), not
