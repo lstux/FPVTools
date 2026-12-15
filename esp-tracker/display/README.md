@@ -33,7 +33,7 @@ works in both projects:
 ```
 /tiles_dark/<z>/<x>/<y>.raw     256×256, RGB565 big-endian (131072 bytes), OpenStreetMap numbering
 /tiles_light/<z>/<x>/<y>.raw    same, light theme (for bright sunlight)
-/tiles_osm/<z>/<x>/<y>.raw      same format, standard OSM colours: written by the preparation mode (below)
+/tiles_osm/<z>/<x>/<y>.raw      same format, as the server drew them: preparation mode with a template without {theme}
 /route.gpx                      optional: drawn on the map (track or route points)
 /fpvlog/0001.csv ...            written by this firmware: one flight log per flight (see below)
 ```
@@ -46,30 +46,41 @@ python3 OSM-tiles/make_tiles.py --bbox LAT1 LON1 LAT2 LON2 --zoom 13 14 15 16 17
 # or choose the areas on OSM-tiles/tiles-manager.html, which writes the commands for you
 ```
 
-and copy the content of `sd/` to the root of the card (FAT32). Respect the
-[OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/): small areas (your flying fields),
-no bulk download. The firmware tries the zoom level you choose on the map (13 to 17 are the useful ones);
-missing tiles are drawn as a faint grid, positions are still shown. A tile missing from the theme's folder is
-looked for in the other theme's folder, then in `/tiles_osm`.
+and copy the content of `sd/` to the root of the card (FAT32). The OpenStreetMap servers do not allow keeping
+their tiles for offline use ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)): use your own
+tile server, `make_tiles.py --server http://<pc>:8080` (see below). The firmware tries the zoom level you choose on
+the map (13 to 17 are the useful ones); missing tiles are drawn as a faint grid, positions are still shown. A tile
+missing from the theme's folder is looked for in the other theme's folder, then in `/tiles_osm`.
+
+### Your tile server
+
+CYD-BikeCopilot has one ready to use: [`tileserver/`](https://github.com/lstux/CYD-BikeCopilot/tree/main/tileserver)
+(Docker on a PC at home: OpenStreetMap data cut out by Protomaps, drawn as 256 px PNG by TileServer GL, in the dark
+and light themes of the cards). `./region.sh LON_MIN,LAT_MIN,LON_MAX,LAT_MAX` for your area, `docker compose up -d`,
+done. Its address goes in `/tiles.url` at the root of the SD card: the same file as BikeCopilot, the same card works
+in both.
 
 ### Preparation mode: get the tiles over Wi-Fi
 
-No computer needed: before going out, at home or on the phone's hotspot, let the T-HMI fetch the map of the field.
+No computer needed at the field: before going out, at home, let the T-HMI fetch the map of the field from your
+tile server.
 
 1. Once, in the console: `WIFI <ssid> <password>` (quotes around an SSID with spaces; the password is kept in NVS
    and never printed back). `WIFI` shows the saved network, `WIFI CLEAR` forgets it.
-2. **Réglages → Préparer** (or `PREP ON`). The board leaves ESP-NOW (same radio: **no telemetry in this mode**),
+2. Once: `TILES http://192.168.1.20:8080` (your server) writes `/tiles.url` on the card. `TILES` shows it,
+   `TILES CLEAR` removes it. A full template works too: `…/{z}/{x}/{y}.png`, with `{theme}` replaced by `dark` or
+   `light` (tiles stored in `/tiles_dark` / `/tiles_light`); without `{theme}` the tiles go to `/tiles_osm` as they
+   are. OpenStreetMap's servers are refused.
+3. **Réglages → Préparer** (or `PREP ON`). The board leaves ESP-NOW (same radio: **no telemetry in this mode**),
    joins the Wi-Fi and opens the map with a cyan *PRÉPARATION* badge.
-3. Drag the map to your flying field and change the zoom (`GOTO <lat> <lon>` in the console jumps there). Every
-   tile shown that the card lacks is downloaded from `tile.openstreetmap.org`, converted on the board and stored in
-   `/tiles_osm/<z>/<x>/<y>.raw`; the banner counts the tiles kept and the ones waiting. Look at the field at each zoom
+4. Drag the map to your flying field and change the zoom (`GOTO <lat> <lon>` in the console jumps there). Every
+   tile shown that the card lacks is downloaded, converted on the board and stored, already in the map's theme with
+   the `tileserver/` styles; the banner counts the tiles kept and the ones waiting. Look at the field at each zoom
    you will fly with.
-4. **Préparer** again (or `PREP OFF`): Wi-Fi off, ESP-NOW back.
+5. **Préparer** again (or `PREP OFF`): Wi-Fi off, ESP-NOW back.
 
-It follows the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/): only the tiles you
-look at, one request at a time, an identifying User-Agent, a tile is kept forever once stored, no area prefetch.
-If the server refuses (HTTP 403 / 418 / 429), downloads stop until you leave the mode. These tiles have the standard
-OSM colours (no dark / light theme).
+One request at a time, an identifying User-Agent, a tile is kept once stored. If the server refuses (HTTP 403 /
+418 / 429), downloads stop until you leave the mode.
 
 ## Flash
 
@@ -159,7 +170,8 @@ roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fie
 
 `HELP`, `STAT`, `BIND <phrase>`, `UID <hex>`, `UNBIND`, `THEME DARK|LIGHT`, `BRIGHT 1-16`, `LOG ON|OFF`,
 `CELLS 0-14` (battery cells, 0 = guess from the first voltage), `PAGE 0-5`, `CAL`, `HOME`, `LAST`, `RESET`, `REBOOT`,
-`SERVO AUTO|GPIO|PCA|OFF`, `WIFI <ssid> <password>`, `WIFI`, `WIFI CLEAR`, `PREP ON|OFF`, `GOTO <lat> <lon>`,
+`SERVO AUTO|GPIO|PCA|OFF`, `WIFI <ssid> <password>`, `WIFI`, `WIFI CLEAR`, `TILES <server>`, `TILES`, `TILES CLEAR`,
+`PREP ON|OFF`, `GOTO <lat> <lon>`,
 plus the tracker commands above.
 
 ## How it is made

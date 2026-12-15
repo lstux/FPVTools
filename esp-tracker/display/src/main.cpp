@@ -306,6 +306,7 @@ static void chooseTileDir()
     const char *other = settings.theme == THEME_LIGHT ? "/tiles_dark" : "/tiles_light";
     tiles.setDir(want);
     tiles.setFallbacks(other, TILE_PREP_DIR);
+    prep_theme(settings.theme == THEME_LIGHT);  // preparation: tiles of a themed server follow the map
 }
 
 static void loadRoute()
@@ -373,8 +374,42 @@ static void logPoll(uint32_t now)
 
 // ---- preparation mode (Wi-Fi, tiles to the card) -----------------------------------------------------------------
 
+// /tiles.url on the card -> URL template; false: why (for the screen and the console)
+static bool readTileServer(char *tm, size_t n, const char **why)
+{
+    if (!ui.sdOk) {
+        *why = "Pas de carte SD";
+        return false;
+    }
+    File f = SD_MMC.open(TILE_URL_FILE, FILE_READ);
+    if (!f) {
+        *why = "Pas de serveur de tuiles : TILES <adresse>";
+        return false;
+    }
+    char line[200];
+    int l = f.readBytes(line, sizeof(line) - 1);
+    f.close();
+    line[l < 0 ? 0 : l] = 0;
+    if (!tile_template(line, tm, n)) {
+        *why = "/tiles.url : adresse http(s) attendue";
+        return false;
+    }
+    if (tile_forbidden(tm)) {
+        *why = "Serveur OSM refusé : hors ligne interdit";
+        return false;
+    }
+    return true;
+}
+
 static void prepStart()
 {
+    char tm[200];
+    const char *why = "";
+    if (!readTileServer(tm, sizeof(tm), &why)) {
+        ui_toast(ui, why, 4000);
+        Serial.printf("%s (voir HELP : TILES)\n", why);
+        return;
+    }
     char ssid[33] = "", pass[65] = "";
     prefs.getString("wssid", ssid, sizeof(ssid));
     prefs.getString("wpass", pass, sizeof(pass));
@@ -389,7 +424,8 @@ static void prepStart()
     }
     if (ui.espnowOn) esp_now_deinit(); // same radio: no telemetry while on Wi-Fi
     ui.espnowOn = false;
-    if (!prep_enter(ssid, pass)) {
+    prep_theme(settings.theme == THEME_LIGHT);
+    if (!prep_enter(ssid, pass, tm)) {
         ui_toast(ui, "Préparation impossible (mémoire)");
         ui.espnowOn = settings.has_uid && startEspNow();
         return;
@@ -408,7 +444,7 @@ static void prepStart()
     ui.follow = false;
     ui.page = PG_MAP;
     ui_toast(ui, "Préparation : promène-toi sur la carte", 3000);
-    Serial.println("preparation : Wi-Fi, les tuiles affichees sont gardees sur la SD (/tiles_osm)");
+    Serial.printf("preparation : Wi-Fi, les tuiles affichees viennent de %s\n", tm);
 }
 
 static void prepStop()
@@ -558,6 +594,28 @@ static void runCommand(char *line, uint32_t now)
         break;
     case CON_PREP:
         if (c.value) prepStart(); else prepStop();
+        break;
+    case CON_TILES: {
+        File f = ui.sdOk ? SD_MMC.open(TILE_URL_FILE, FILE_WRITE) : File();
+        if (!f) {
+            Serial.println("pas de carte SD");
+            break;
+        }
+        f.printf("%s\n", c.url);
+        f.close();
+        Serial.printf("serveur de tuiles : %s (dans %s)\n", c.url, TILE_URL_FILE);
+        break;
+    }
+    case CON_TILES_SHOW: {
+        char tm[200];
+        const char *why = "";
+        if (readTileServer(tm, sizeof(tm), &why)) Serial.printf("tuiles : %s\n", tm);
+        else Serial.println(why);
+        break;
+    }
+    case CON_TILES_CLEAR:
+        if (ui.sdOk) SD_MMC.remove(TILE_URL_FILE);
+        Serial.println("serveur de tuiles oublie");
         break;
     case CON_GOTO:
         ui.follow = false;
