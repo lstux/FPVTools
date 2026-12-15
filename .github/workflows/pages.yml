@@ -44,15 +44,17 @@ jobs:
       - name: Cœur du firmware (PC) et syntaxe du code Arduino
         run: make -C esp-tracker/firmware/tests test syntax
       - name: Écran T-HMI (PC) et syntaxe du code Arduino
-        run: |
-          make -C esp-tracker/display/tests test syntax
-          git clone --depth 1 --branch 1.1.7 https://github.com/bitbank2/PNGdec /tmp/PNGdec
-          make -C esp-tracker/display/tests test-png PNGDEC=/tmp/PNGdec
+        run: make -C esp-tracker/display/tests test syntax
       - name: Cockpit web autonome (Node)
         run: node --test esp-tracker/webapp/tests/station.test.js
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Écran T-HMI, tuiles PNG -> .raw (mode Préparation)
+        run: |
+          pip install pillow numpy
+          git clone --depth 1 --branch 1.1.7 https://github.com/bitbank2/PNGdec /tmp/PNGdec
+          make -C esp-tracker/display/tests test-png PNGDEC=/tmp/PNGdec
       - name: Backend
         run: |
           pip install -e 'esp-tracker/backend[test]'
