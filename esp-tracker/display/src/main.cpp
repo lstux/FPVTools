@@ -28,6 +28,8 @@
 #include "msp.h"
 #include "telem.h"
 #include "tilemap.h"
+#include "prep_wifi.h"
+#include "tileprep.h"
 #include "tracker_node.h"
 #include "ui.h"
 
@@ -299,16 +301,11 @@ static bool sdReadTile(void *, const char *path, uint8_t *dst)
 
 static void chooseTileDir()
 {
+    // themed folder first, then the other theme, then the tiles kept by the preparation mode
     const char *want = settings.theme == THEME_LIGHT ? "/tiles_light" : "/tiles_dark";
     const char *other = settings.theme == THEME_LIGHT ? "/tiles_dark" : "/tiles_light";
-    if (ui.sdOk && !SD_MMC.exists(want) && SD_MMC.exists(other)) {
-        tiles.setDir(other);
-        char m[48];
-        snprintf(m, sizeof(m), "Pas de %s, %s utilisé", want + 1, other + 1);
-        ui_toast(ui, m, 3000);
-    } else {
-        tiles.setDir(want);
-    }
+    tiles.setDir(want);
+    tiles.setFallbacks(other, TILE_PREP_DIR);
 }
 
 static void loadRoute()
@@ -372,6 +369,75 @@ static void logPoll(uint32_t now)
         logFlushMs = now;
         logFile.flush();
     }
+}
+
+// ---- preparation mode (Wi-Fi, tiles to the card) -----------------------------------------------------------------
+
+static void prepStart()
+{
+    char ssid[33] = "", pass[65] = "";
+    prefs.getString("wssid", ssid, sizeof(ssid));
+    prefs.getString("wpass", pass, sizeof(pass));
+    if (!ssid[0]) {
+        ui_toast(ui, "Pas de Wi-Fi : WIFI <ssid> <mdp> (console)", 4000);
+        Serial.println("pas de Wi-Fi enregistre : WIFI <ssid> <mot de passe>");
+        return;
+    }
+    if (!ui.sdOk) {
+        ui_toast(ui, "Pas de carte SD");
+        return;
+    }
+    if (ui.espnowOn) esp_now_deinit(); // same radio: no telemetry while on Wi-Fi
+    ui.espnowOn = false;
+    if (!prep_enter(ssid, pass)) {
+        ui_toast(ui, "Préparation impossible (mémoire)");
+        ui.espnowOn = settings.has_uid && startEspNow();
+        return;
+    }
+    memset(pass, 0, sizeof(pass));
+    // look at the map from where we are (or were)
+    double la, lo;
+    if (ui_map_center(ui, &la, &lo)) {
+        ui.viewLat = la;
+        ui.viewLon = lo;
+    } else {
+        ui.viewLat = 46.6;
+        ui.viewLon = 2.4;
+        if (settings.zoom > 6) settings.zoom = 6; // France: zoom in on the field
+    }
+    ui.follow = false;
+    ui.page = PG_MAP;
+    ui_toast(ui, "Préparation : promène-toi sur la carte", 3000);
+    Serial.println("preparation : Wi-Fi, les tuiles affichees sont gardees sur la SD (/tiles_osm)");
+}
+
+static void prepStop()
+{
+    if (!prep_active()) return;
+    prep_exit();
+    ui.espnowOn = settings.has_uid && startEspNow();
+    ui.follow = true;
+    ui_toast(ui, "Préparation terminée");
+    Serial.println("preparation terminee, ESP-NOW relance");
+}
+
+// After a map frame in preparation: the visible tiles the card does not have go to the download task.
+static void prepWantVisible(uint32_t now)
+{
+    if (!prep_active() || ui.page != PG_MAP) return;
+    double la, lo;
+    if (!ui_map_center(ui, &la, &lo)) {
+        la = 46.6;
+        lo = 2.4;
+    }
+    double wx, wy;
+    map_world_px(la, lo, settings.zoom, &wx, &wy);
+    TileXY vis[16], missing[16];
+    int n = map_visible_tiles(settings.zoom, wx, wy, SCR_W / 2, CONTENT_Y + CONTENT_H / 2, 0, CONTENT_Y, SCR_W, CONTENT_H, vis, 16);
+    int m = 0;
+    for (int i = 0; i < n; ++i)
+        if (!tiles.get(vis[i].z, vis[i].x, vis[i].y)) missing[m++] = vis[i];
+    prep_want(missing, m, now);
 }
 
 // ---- console ------------------------------------------------------------------------------------------------------
@@ -470,6 +536,36 @@ static void runCommand(char *line, uint32_t now)
     case CON_HOME:
         Serial.println(homeFromDrone() ? "ok" : "pas de position du drone");
         break;
+    case CON_WIFI:
+        prefs.putString("wssid", c.ssid);
+        prefs.putString("wpass", c.pass);
+        memset(c.pass, 0, sizeof(c.pass));
+        Serial.printf("Wi-Fi \"%s\" enregistre (PREP ON ou Reglages > Preparer)\n", c.ssid);
+        break;
+    case CON_WIFI_SHOW: {
+        char ssid[33] = "";
+        prefs.getString("wssid", ssid, sizeof(ssid));
+        if (ssid[0])
+            Serial.printf("Wi-Fi : \"%s\" (mot de passe enregistre, non affiche)\n", ssid);
+        else
+            Serial.println("Wi-Fi : aucun (WIFI <ssid> <mot de passe>)");
+        break;
+    }
+    case CON_WIFI_CLEAR:
+        prefs.remove("wssid");
+        prefs.remove("wpass");
+        Serial.println("Wi-Fi oublie");
+        break;
+    case CON_PREP:
+        if (c.value) prepStart(); else prepStop();
+        break;
+    case CON_GOTO:
+        ui.follow = false;
+        ui.viewLat = c.lat;
+        ui.viewLon = c.lon;
+        ui.page = PG_MAP;
+        Serial.println("ok");
+        break;
     case CON_SERVO:
         settings.servo_out = (uint8_t)c.value;
         saveSettings();
@@ -522,6 +618,9 @@ static void applyAction(const UiAction &a)
     if (a.resetStats) telem.resetStats();
     if (a.save) saveSettings();
     if (a.servoOut) node.setServoOut(settings.servo_out);
+    if (a.prep) {
+        if (prep_active()) prepStop(); else prepStart();
+    }
     if (a.cmd[0]) {
         node.command(a.cmd, millis());
         if (!node.lastOk()) ui_toast(ui, node.lastResult(), 3000);
@@ -657,6 +756,7 @@ void setup()
     route.begin(routeMem, routeMem ? ROUTE_POINTS : 0);
     chooseTileDir();
     loadRoute();
+    prep_setup(&tiles);
 
     rxQueue = xQueueCreate(16, sizeof(NowPkt));
     ui.espnowOn = settings.has_uid && startEspNow();
@@ -719,7 +819,9 @@ void loop()
         ui.now = now;
         Canvas cv(fb, SCR_W, SCR_H);
         node.fillView(ui.trk, now);
+        prep_poll(now, ui.prep);
         ui_draw(cv, ui);
+        prepWantVisible(now);
         push();
     }
     delay(1);

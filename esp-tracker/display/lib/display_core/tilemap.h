@@ -4,6 +4,8 @@
 //   /tiles_dark/<z>/<x>/<y>.raw   and   /tiles_light/<z>/<x>/<y>.raw
 //   256 x 256 pixels, RGB565 big-endian, 131072 bytes, Web Mercator (OpenStreetMap numbering)
 //
+//   /tiles_osm/<z>/<x>/<y>.raw    same, OpenStreetMap's own colours: written by the T-HMI's preparation mode
+//                                 (Wi-Fi, tiles fetched as you look at the map), used when no themed tile exists
 // plus an optional /route.gpx drawn over the map. This file has no hardware access: the firmware gives the
 // cache a function that reads a file, the PC tests give it one that reads a folder.
 #pragma once
@@ -34,7 +36,11 @@ public:
     // `buffers`: `slots` areas of TILE_BYTES bytes each.
     void begin(uint8_t *buffers, int slots, TileReadFn fn, void *ctx);
     void setDir(const char *dir);  // "/tiles_dark" ...; empties the cache
+    // Folders tried, in order, when the tile is not in dir() (up to 2), e.g. "/tiles_light", "/tiles_osm".
+    void setFallbacks(const char *a, const char *b = nullptr);
     const char *dir() const { return dir_; }
+    // Forget what is known about one tile (it was just written to the card): read again next time.
+    void forget(int z, int x, int y);
     // Native RGB565 pixels of a tile, or nullptr if it is not on the card.
     const uint16_t *get(int z, int x, int y);
     void clear();
@@ -53,6 +59,7 @@ private:
     TileReadFn fn_ = nullptr;
     void *ctx_ = nullptr;
     char dir_[24] = "/tiles_dark";
+    char fb_[2][24] = {"", ""};
     uint32_t tick_ = 0;
 };
 
