@@ -60,6 +60,29 @@ void TileCache::setDir(const char *dir)
     clear();
 }
 
+void TileCache::setFallbacks(const char *a, const char *b)
+{
+    char na[24], nb[24];
+    snprintf(na, sizeof(na), "%s", a ? a : "");
+    snprintf(nb, sizeof(nb), "%s", b ? b : "");
+    if (strcmp(na, fb_[0]) == 0 && strcmp(nb, fb_[1]) == 0) return;
+    memcpy(fb_[0], na, sizeof(na));
+    memcpy(fb_[1], nb, sizeof(nb));
+    clear();
+}
+
+void TileCache::forget(int z, int x, int y)
+{
+    for (int i = 0; i < n_; ++i) {
+        Slot &s = slots_[i];
+        if (s.z == z && s.x == x && s.y == y) {
+            s.z = -1;
+            s.ok = false;
+            s.used = 0;
+        }
+    }
+}
+
 const uint16_t *TileCache::get(int z, int x, int y)
 {
     if (!n_ || !fn_) return nullptr;
@@ -78,12 +101,17 @@ const uint16_t *TileCache::get(int z, int x, int y)
     int idx = (int)(victim - slots_);
     uint8_t *dst = buf_ + (size_t)idx * TILE_BYTES;
     char path[64];
-    map_tile_path(path, sizeof(path), dir_, z, x, y);
     victim->z = z;
     victim->x = x;
     victim->y = y;
     victim->used = tick_;
+    map_tile_path(path, sizeof(path), dir_, z, x, y);
     victim->ok = fn_(ctx_, path, dst);
+    for (int f = 0; f < 2 && !victim->ok; ++f) {
+        if (!fb_[f][0]) continue;
+        map_tile_path(path, sizeof(path), fb_[f], z, x, y);
+        victim->ok = fn_(ctx_, path, dst);
+    }
     if (victim->ok) {
         ++loads;
         // big-endian on the card -> native order in memory

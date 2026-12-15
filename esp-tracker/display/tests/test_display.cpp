@@ -10,6 +10,7 @@
 #include "md5.h"
 #include "telem.h"
 #include "tilemap.h"
+#include "tileprep.h"
 #include "ui.h"
 
 static int checks = 0, failed = 0;
@@ -461,9 +462,12 @@ static void test_ui_touch()
     ui_touch(u, TP_DOWN, 260, 100);
     a = ui_touch(u, TP_UP, 260, 100);
     CHECK(s.log == 0 && a.log);
-    ui_touch(u, TP_DOWN, 250, 140);
-    a = ui_touch(u, TP_UP, 250, 140);
+    ui_touch(u, TP_DOWN, 200, 140);
+    a = ui_touch(u, TP_UP, 200, 140);
     CHECK(a.calibrate);
+    ui_touch(u, TP_DOWN, 280, 140);
+    a = ui_touch(u, TP_UP, 280, 140);
+    CHECK(a.prep && !a.calibrate);
     ui_touch(u, TP_DOWN, 50, 140);
     a = ui_touch(u, TP_UP, 50, 140);
     CHECK(a.setHome);
@@ -551,6 +555,110 @@ static void test_tracker_routing()
     CHECK(u.page == PG_TRACKER);
 }
 
+static bool onlyOsm(void *, const char *path, uint8_t *dst)
+{
+    ++reads;
+    if (strncmp(path, "/tiles_osm/", 11) != 0) return false;
+    memset(dst, 0x12, TILE_BYTES);
+    return true;
+}
+
+static void test_tile_prep()
+{
+    // visible tiles: same set as map_compose, nearest first
+    TileXY v[16];
+    int n = map_visible_tiles(10, 2 * 256 + 10, 2 * 256 + 20, 100, 50, 0, 0, 200, 100, v, 16);
+    CHECK(n == 4);
+    CHECK(v[0].z == 10 && v[0].x == 2 && v[0].y == 2); // the centre's tile first
+    bool has11 = false;
+    for (int i = 0; i < n; ++i) has11 = has11 || (v[i].x == 1 && v[i].y == 1);
+    CHECK(has11);
+    CHECK(map_visible_tiles(1, 10, 10, 100, 50, 0, 0, 200, 100, v, 16) == 1); // world edge: no x/y < 0
+    CHECK(map_visible_tiles(15, 1e5, 1e5, 160, 117, 0, 20, 320, 194, v, 2) == 2); // capped
+    char url[80];
+    TileXY t = {16, 32665, 22922};
+    tile_url(url, sizeof(url), t);
+    CHECK(strcmp(url, "https://tile.openstreetmap.org/16/32665/22922.png") == 0);
+    CHECK(strstr(TILE_PREP_UA, "esp-tracker") && strstr(TILE_PREP_UA, "github.com/lstux/FPVTools"));
+
+    // queue: one at a time, nearest first, list replaced as the view moves, retries after 30 s
+    TilePrep q;
+    TileXY a[3] = {{15, 1, 1}, {15, 2, 1}, {15, 1, 1}};
+    q.want(a, 3, 0);
+    CHECK(q.queued() == 2);                 // duplicate dropped
+    TileXY got;
+    CHECK(q.next(&got, 0) && tile_eq(got, a[0]));
+    CHECK(!q.next(&got, 0));                // one download at a time
+    q.want(a, 3, 10);                       // view unchanged: the one being fetched is not queued again
+    CHECK(q.queued() == 1);
+    q.done(got, true, 100);
+    CHECK(q.fetched == 1);
+    CHECK(q.next(&got, 100) && got.x == 2);
+    q.done(got, false, 200);                // failed: not retried before 30 s
+    q.want(a + 1, 1, 300);
+    CHECK(!q.next(&got, 300));
+    CHECK(q.next(&got, 30300) && got.x == 2);
+    q.done(got, false, 30400);
+    TileXY b[1] = {{15, 9, 9}};
+    q.want(b, 1, 30500);                    // moved away: old tiles forgotten
+    CHECK(q.queued() == 1 && q.next(&got, 30500) && got.x == 9);
+    q.stop("OSM refuse (HTTP 429)");
+    CHECK(q.stopped() && !q.next(&got, 40000) && strstr(q.why(), "429"));
+    q.reset();
+    q.want(b, 1, 40000);
+    CHECK(!q.stopped() && q.next(&got, 40000));
+
+    // console: Wi-Fi, preparation, go to
+    char l[96];
+    strcpy(l, "WIFI MaBox mot de passe");
+    ConsoleCmd cc = console_parse(l);
+    CHECK(cc.op == CON_WIFI && strcmp(cc.ssid, "MaBox") == 0 && strcmp(cc.pass, "mot de passe") == 0);
+    CHECK(strstr(l + 5, "passe") == nullptr); // wiped
+    strcpy(l, "wifi \"Mon iPhone\" s3cr3t");
+    cc = console_parse(l);
+    CHECK(cc.op == CON_WIFI && strcmp(cc.ssid, "Mon iPhone") == 0 && strcmp(cc.pass, "s3cr3t") == 0);
+    strcpy(l, "WIFI OpenNet");
+    cc = console_parse(l);
+    CHECK(cc.op == CON_WIFI && strcmp(cc.ssid, "OpenNet") == 0 && cc.pass[0] == 0);
+    strcpy(l, "WIFI \"oops");
+    CHECK(console_parse(l).op == CON_ERROR);
+    strcpy(l, "WIFI");
+    CHECK(console_parse(l).op == CON_WIFI_SHOW);
+    strcpy(l, "wifi clear");
+    CHECK(console_parse(l).op == CON_WIFI_CLEAR);
+    char e[64];
+    console_echo("WIFI MaBox secret", e, sizeof(e));
+    CHECK(strcmp(e, "WIFI ***") == 0);
+    console_echo("WIFI CLEAR", e, sizeof(e));
+    CHECK(strcmp(e, "WIFI CLEAR") == 0);
+    strcpy(l, "PREP on");
+    cc = console_parse(l);
+    CHECK(cc.op == CON_PREP && cc.value == 1);
+    strcpy(l, "GOTO 47.4784 -0.5632");
+    cc = console_parse(l);
+    CHECK(cc.op == CON_GOTO && fabs(cc.lat - 47.4784) < 1e-9 && fabs(cc.lon + 0.5632) < 1e-9);
+    strcpy(l, "GOTO 47.4");
+    CHECK(console_parse(l).op == CON_ERROR);
+    strcpy(l, "GOTO 95 3");
+    CHECK(console_parse(l).op == CON_ERROR);
+    CHECK(!route_to_tracker("WIFI x y") && !route_to_tracker("PREP ON") && !route_to_tracker("GOTO 1 2"));
+
+    // fallback folders: a tile only in /tiles_osm is used; forget() makes it read again
+    static uint8_t bufs[2 * TILE_BYTES];
+    TileCache c;
+    c.begin(bufs, 2, onlyOsm, nullptr);
+    c.setDir("/tiles_dark");
+    c.setFallbacks("/tiles_light", TILE_PREP_DIR);
+    reads = 0;
+    const uint16_t *px = c.get(12, 5, 5);
+    CHECK(px && px[0] == 0x1212 && reads == 3);  // dark, light, osm
+    c.get(12, 5, 5);
+    CHECK(reads == 3);
+    c.forget(12, 5, 5);
+    c.get(12, 5, 5);
+    CHECK(reads == 6);
+}
+
 int main()
 {
     test_armed();
@@ -564,6 +672,7 @@ int main()
     test_canvas();
     test_ui_touch();
     test_tracker_routing();
+    test_tile_prep();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

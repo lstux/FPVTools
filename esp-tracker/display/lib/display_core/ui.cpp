@@ -180,8 +180,11 @@ static void statusBar(Canvas &cv, const UiState &u)
     int mid = (left + right) / 2, room = right - left;
     if (mid > 160 && 160 - left > room / 2) mid = 160; // stay centred when there is room
     const char *msg = nullptr;
-    bool red = false;
-    if (!u.settings->has_uid) {
+    bool red = false, info = false;
+    if (u.prep.on) { // no telemetry expected while the radio is on Wi-Fi
+        msg = "PRÉPARATION";
+        info = true;
+    } else if (!u.settings->has_uid) {
         msg = "PAS D'UID : BIND";
     } else if (show) {
         msg = show->text;
@@ -195,7 +198,7 @@ static void statusBar(Canvas &cv, const UiState &u)
         if (blink)
             cv.roundRect(mid - w / 2, 2, w, BAR_H - 4, 4, 1.5f, C::RED);
         else
-            cv.fillRoundRect(mid - w / 2, 2, w, BAR_H - 4, 4, red ? C::RED : C::AMBER);
+            cv.fillRoundRect(mid - w / 2, 2, w, BAR_H - 4, 4, red ? C::RED : info ? C::CYAN : C::AMBER);
         cv.text(FONT_SMALL, mid, base - 1, msg, blink ? C::RED : C::BG, AL_CENTER);
         cv.resetClip();
     } else {
@@ -598,7 +601,18 @@ static void pageMap(Canvas &cv, UiState &u)
     cv.text(FONT_SMALL, SCR_W - 6, iy + 15, b, C::SEC, AL_RIGHT);
     cv.textOutlined(FONT_SMALL, SCR_W - 4, iy - 4, "© OpenStreetMap", ink, halo, AL_RIGHT);
 
-    if (!u.sdOk || u.tilesFound == 0) {
+    if (u.prep.on) {
+        char m[72];
+        int k = snprintf(m, sizeof(m), "%s", u.prep.state);
+        if (u.prep.fetched || u.prep.queued) k += snprintf(m + k, sizeof(m) - k, " · %lu gardées", (unsigned long)u.prep.fetched);
+        if (u.prep.queued) snprintf(m + k, sizeof(m) - k, " · %d en file", u.prep.queued);
+        int w = Canvas::textWidth(FONT_SMALL, m) + 14;
+        if (w > MAP_BTN_X - 12) w = MAP_BTN_X - 12;
+        cv.fillRoundRect(6, CONTENT_Y + 6, w, 20, 5, C::BLACK, 200);
+        cv.setClip(6, CONTENT_Y + 6, w - 4, 20);
+        cv.text(FONT_SMALL, 13, CONTENT_Y + 20, m, u.prep.online ? C::CYAN : C::AMBER);
+        cv.setClip(0, CONTENT_Y, SCR_W, CONTENT_H);
+    } else if (!u.sdOk || u.tilesFound == 0) {
         const char *m = !u.sdOk ? "Pas de carte SD" : "Pas de tuiles ici";
         cv.fillRoundRect(6, CONTENT_Y + 6, Canvas::textWidth(FONT_SMALL, m) + 14, 20, 5, C::BLACK, 190);
         cv.text(FONT_SMALL, 13, CONTENT_Y + 20, m, C::AMBER);
@@ -890,9 +904,10 @@ static void pageSetup(Canvas &cv, UiState &u)
     button(cv, 234, y + 2, 80, 28, "Non", s.log == 0);
     y += SET_ROW_H;
     // row 3: actions
-    button(cv, 6, y + 2, 100, 28, "Départ ici");
-    button(cv, 110, y + 2, 100, 28, "Remise à 0");
-    button(cv, 214, y + 2, 100, 28, "Tactile");
+    button(cv, 6, y + 2, 74, 28, "Départ");
+    button(cv, 84, y + 2, 74, 28, "Zéro");
+    button(cv, 162, y + 2, 74, 28, "Tactile");
+    button(cv, 240, y + 2, 74, 28, "Préparer", u.prep.on);
     y += SET_ROW_H + 2;
     // info
     cv.hline(6, y, SCR_W - 12, C::BORDER);
@@ -1098,14 +1113,16 @@ UiAction ui_touch(UiState &u, TouchPhase ph, int x, int y)
                 ui_toast(u, l ? "Journal activé" : "Journal arrêté");
             }
         } else if (row == 3) {
-            if (x < 108) {
+            if (x >= 238) {
+                a.prep = true;
+            } else if (x < 82) {
                 if (u.telem->hasLast) {
                     a.setHome = true;
                     ui_toast(u, "Départ = position du drone");
                 } else {
                     ui_toast(u, "Pas de position du drone");
                 }
-            } else if (x < 212) {
+            } else if (x < 160) {
                 a.resetStats = true;
                 ui_toast(u, "Chrono et maxima à zéro");
             } else {

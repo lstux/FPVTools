@@ -103,6 +103,9 @@ const char CONSOLE_HELP[] =
     "Tracker (comme esp-tracker/firmware) : PING, STATUS, HOME <lat lon alt>|DRONE|CLEAR|GPS,\n"
     "  MODE AUTO|MANUAL, AIM <pan> <tilt>, SET <cle> <valeur>, SAVE, FACTORY, CAL MAG START|STOP|CLEAR\n"
     "  CAL               recalibrer le tactile\n"
+    "  WIFI <ssid> <mdp> Wi-Fi du mode preparation (\"ssid avec espaces\" entre guillemets) ; WIFI : voir ; WIFI CLEAR\n"
+    "  PREP ON|OFF       mode preparation : Wi-Fi, les tuiles regardees sur la carte sont gardees sur la SD\n"
+    "  GOTO <lat> <lon>  centre la carte (pour preparer un terrain)\n"
     "  HOME              point de depart = position actuelle du drone\n"
     "  LAST              derniere position connue du drone\n"
     "  RESET             remet a zero chrono et maxima\n"
@@ -203,6 +206,48 @@ ConsoleCmd console_parse(char *line)
         c.op = CON_CELLS;
         return c;
     }
+    if (ieq(p, "WIFI")) {
+        if (!*arg) { c.op = CON_WIFI_SHOW; return c; }
+        if (ieq(arg, "CLEAR")) { c.op = CON_WIFI_CLEAR; return c; }
+        const char *q = arg;
+        size_t sl = 0;
+        if (*q == '"') { // "my network" password
+            const char *e = strchr(q + 1, '"');
+            if (!e) return err("WIFI : guillemet fermant manquant");
+            sl = (size_t)(e - q - 1);
+            if (sl >= sizeof(c.ssid)) return err("WIFI : SSID trop long (32 max)");
+            memcpy(c.ssid, q + 1, sl);
+            q = e + 1;
+        } else {
+            while (q[sl] && q[sl] != ' ' && q[sl] != '\t') ++sl;
+            if (sl >= sizeof(c.ssid)) return err("WIFI : SSID trop long (32 max)");
+            memcpy(c.ssid, q, sl);
+            q += sl;
+        }
+        c.ssid[sl] = 0;
+        while (*q == ' ' || *q == '\t') ++q;
+        if (!c.ssid[0]) return err("WIFI : SSID vide");
+        if (strlen(q) >= sizeof(c.pass)) return err("WIFI : mot de passe trop long (64 max)");
+        snprintf(c.pass, sizeof(c.pass), "%s", q); // may be empty: open network
+        memset(arg, 0, strlen(arg));               // do not keep the password in the line buffer
+        c.op = CON_WIFI;
+        return c;
+    }
+    if (ieq(p, "PREP")) {
+        if (!onOff(arg, &c.value)) return err("PREP : ON ou OFF");
+        c.op = CON_PREP;
+        return c;
+    }
+    if (ieq(p, "GOTO")) {
+        char *e1, *e2;
+        c.lat = strtod(arg, &e1);
+        c.lon = strtod(e1, &e2);
+        while (*e2 == ' ') ++e2;
+        if (e1 == arg || e2 == e1 || *e2 || c.lat < -85 || c.lat > 85 || c.lon < -180 || c.lon > 180)
+            return err("GOTO : <latitude> <longitude> en degres decimaux");
+        c.op = CON_GOTO;
+        return c;
+    }
     if (ieq(p, "SERVO")) {
         if (ieq(arg, "AUTO")) c.value = SERVO_AUTO;
         else if (ieq(arg, "GPIO")) c.value = SERVO_GPIO;
@@ -253,6 +298,8 @@ void console_echo(const char *line, char *out, size_t n)
     for (int i = 0; i < 4 && p[i]; ++i) head[i] = p[i];
     if (ieq(head, "BIND") && (p[4] == 0 || p[4] == ' ' || p[4] == '\t' || p[4] == '\r' || p[4] == '\n'))
         snprintf(out, n, "BIND ***");
+    else if (ieq(head, "WIFI") && (p[4] == ' ' || p[4] == '\t') && !ieq(p + 5, "CLEAR"))
+        snprintf(out, n, "WIFI ***");
     else
         snprintf(out, n, "%s", line);
 }

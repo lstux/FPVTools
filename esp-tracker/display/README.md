@@ -14,8 +14,8 @@ a micro-SD card.
 | ![HUD](docs/01-hud.png) | ![Map](docs/02-map.png) | ![Data](docs/04-data.png) |
 | **Link** | **Settings** | **Link lost: last position** |
 | ![Link](docs/05-link.png) | ![Settings](docs/06-setup.png) | ![Lost](docs/08-map-lost.png) |
-| **Tracker** | | |
-| ![Tracker](docs/06b-tracker.png) | | |
+| **Tracker** | **Preparation (Wi-Fi tiles)** | |
+| ![Tracker](docs/06b-tracker.png) | ![Preparation](docs/06c-map-prep.png) | |
 
 (The map tiles in these pictures are made up by the tests; on the board they come from your SD card.)
 
@@ -33,6 +33,7 @@ works in both projects:
 ```
 /tiles_dark/<z>/<x>/<y>.raw     256×256, RGB565 big-endian (131072 bytes), OpenStreetMap numbering
 /tiles_light/<z>/<x>/<y>.raw    same, light theme (for bright sunlight)
+/tiles_osm/<z>/<x>/<y>.raw      same format, standard OSM colours: written by the preparation mode (below)
 /route.gpx                      optional: drawn on the map (track or route points)
 /fpvlog/0001.csv ...            written by this firmware: one flight log per flight (see below)
 ```
@@ -48,7 +49,27 @@ python3 OSM-tiles/make_tiles.py --bbox LAT1 LON1 LAT2 LON2 --zoom 13 14 15 16 17
 and copy the content of `sd/` to the root of the card (FAT32). Respect the
 [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/): small areas (your flying fields),
 no bulk download. The firmware tries the zoom level you choose on the map (13 to 17 are the useful ones);
-missing tiles are drawn as a faint grid, positions are still shown.
+missing tiles are drawn as a faint grid, positions are still shown. A tile missing from the theme's folder is
+looked for in the other theme's folder, then in `/tiles_osm`.
+
+### Preparation mode: get the tiles over Wi-Fi
+
+No computer needed: before going out, at home or on the phone's hotspot, let the T-HMI fetch the map of the field.
+
+1. Once, in the console: `WIFI <ssid> <password>` (quotes around an SSID with spaces; the password is kept in NVS
+   and never printed back). `WIFI` shows the saved network, `WIFI CLEAR` forgets it.
+2. **Réglages → Préparer** (or `PREP ON`). The board leaves ESP-NOW (same radio: **no telemetry in this mode**),
+   joins the Wi-Fi and opens the map with a cyan *PRÉPARATION* badge.
+3. Drag the map to your flying field and change the zoom (`GOTO <lat> <lon>` in the console jumps there). Every
+   tile shown that the card lacks is downloaded from `tile.openstreetmap.org`, converted on the board and stored in
+   `/tiles_osm/<z>/<x>/<y>.raw`; the banner counts the tiles kept and the ones waiting. Look at the field at each zoom
+   you will fly with.
+4. **Préparer** again (or `PREP OFF`): Wi-Fi off, ESP-NOW back.
+
+It follows the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/): only the tiles you
+look at, one request at a time, an identifying User-Agent, a tile is kept forever once stored, no area prefetch.
+If the server refuses (HTTP 403 / 418 / 429), downloads stop until you leave the mode. These tiles have the standard
+OSM colours (no dark / light theme).
 
 ## Flash
 
@@ -89,8 +110,9 @@ the link quality and the satellites.
 * **Données:** altitude (baro when the FC sends it, else GPS), speed, distance, vertical speed, bearing home,
   timer, battery per cell, consumption, satellites, maxima, current or **last known position**.
 * **Lien:** link quality, RSSI, SNR, antenna, TX power, RF mode, downlink, ESP-NOW packets per second, 60 s history.
-* **Réglages:** dark / light tiles, brightness, flight log on/off, *Départ ici* (home = drone's position now),
-  reset the timer and maxima, touch calibration, UID / SD / version / board battery.
+* **Réglages:** dark / light tiles, brightness, flight log on/off, *Départ* (home = drone's position now),
+  reset the timer and maxima, touch calibration, *Préparer* (tiles over Wi-Fi, see above), UID / SD / version /
+  board battery.
 
 **Home** is the drone's position before arming (it follows the drone until you arm, then stays). If the flight mode
 is not in the telemetry, the first good GPS fix is used. **Hold the side button 2 s** to switch the board off when it
@@ -137,7 +159,8 @@ roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fie
 
 `HELP`, `STAT`, `BIND <phrase>`, `UID <hex>`, `UNBIND`, `THEME DARK|LIGHT`, `BRIGHT 1-16`, `LOG ON|OFF`,
 `CELLS 0-14` (battery cells, 0 = guess from the first voltage), `PAGE 0-5`, `CAL`, `HOME`, `LAST`, `RESET`, `REBOOT`,
-`SERVO AUTO|GPIO|PCA|OFF`, plus the tracker commands above.
+`SERVO AUTO|GPIO|PCA|OFF`, `WIFI <ssid> <password>`, `WIFI`, `WIFI CLEAR`, `PREP ON|OFF`, `GOTO <lat> <lon>`,
+plus the tracker commands above.
 
 ## How it is made
 
@@ -145,6 +168,9 @@ roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fie
   statistics, alerts, trail), tile cache and map composition, GPX reader, touch calibration, settings, console,
   CSV log, and a small anti-aliased renderer (`canvas`) that draws every page into an RGB565 frame buffer.
   The fonts are B612 (the cockpit font of the web ground station), converted by `tools/make_fonts.py`.
+* `lib/display_core/tileprep.*` / `tilepng.cpp`: which tiles to fetch (queue, retry delay, refusal) and the PNG →
+  RGB565 conversion ([PNGdec](https://github.com/bitbank2/PNGdec), Apache-2.0); `src/prep_wifi.cpp` does the Wi-Fi,
+  HTTPS and SD writes in a task of its own.
 * `src/main.cpp`: the T-HMI glue: ESP-NOW (same code as the tracker), TFT_eSPI only to push the frame buffer,
   XPT2046 touch, SDMMC, buttons, backlight, NVS.
 * The CRSF / MSP / bind-phrase code is the tracker's (`../firmware/lib/tracker_core`).
@@ -154,6 +180,7 @@ roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fie
 make -C tests test     # unit tests
 make -C tests shots    # renders every page to tests/build/png (needs Python + Pillow)
 make -C tests syntax   # compile check of src/ against stub headers
+make -C tests test-png PNGDEC=/path/to/PNGdec   # PNG tile -> .raw, compared with BikeCopilot's make_tiles.py
 ```
 
 ## Not verified yet (first things to check on the board)
@@ -166,3 +193,4 @@ which runs on this board. Still to check:
   `tft.setRotation(3)` → `1`; red and blue swapped → `TFT_RGB_ORDER` to `TFT_BGR`.
 * Side button (GPIO 21, not used by HomePlanner): if the page changes on its own, flip `PIN_BTN_OK`'s active level.
 * Battery voltage divider (×2), SD card speed on big tile areas.
+* Preparation mode: Wi-Fi + HTTPS from the board (TLS memory next to the 3 MB tile cache), tile download speed.

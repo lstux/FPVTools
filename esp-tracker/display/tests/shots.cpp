@@ -171,6 +171,17 @@ int main(int argc, char **argv)
     save("06-setup");
     u.toast[0] = 0;
 
+    // preparation mode: map with the Wi-Fi banner
+    u.prep.on = true;
+    u.prep.online = true;
+    u.prep.state = "Wi-Fi MaBox";
+    u.prep.fetched = 37;
+    u.prep.queued = 4;
+    u.page = PG_MAP;
+    ui_draw(cv, u);
+    save("06c-map-prep");
+    u.prep = PrepView();
+
     // low battery + weak link alerts, HUD steeply banked
     FEED(f_batt(f, 13.5f, 22, 1450, 15), now);
     FEED(f_att(f, -12, 42, 300), now);

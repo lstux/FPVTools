@@ -40,6 +40,15 @@ struct TrackerView {
     uint8_t tsats = 0;
 };
 
+// Preparation mode (Wi-Fi on, tiles looked at are fetched to the card), filled by the firmware.
+struct PrepView {
+    bool on = false;
+    bool online = false;        // connected to the Wi-Fi network
+    const char *state = "";     // "connexion à MaBox…", "connecté", "OSM refuse (HTTP 429)"...
+    uint32_t fetched = 0, failed = 0;
+    int queued = 0;
+};
+
 struct UiState {
     // given by the firmware
     Settings *settings = nullptr;
@@ -54,6 +63,7 @@ struct UiState {
     float boardVolts = 0;       // T-HMI battery (0 = on USB / unknown)
     const char *version = "";
     TrackerView trk;
+    PrepView prep;
 
     // owned by the UI
     uint8_t page = PG_HUD;
@@ -88,6 +98,7 @@ struct UiAction {
     bool setHome = false;       // home = current drone position
     bool resetStats = false;
     bool servoOut = false;      // settings->servo_out changed: re-initialise the servo outputs
+    bool prep = false;          // toggle the preparation mode
     char cmd[32] = "";          // tracker command to run (same as typed on the USB port), e.g. "HOME DRONE"
 };
 
