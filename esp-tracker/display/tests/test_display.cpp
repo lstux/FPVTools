@@ -473,6 +473,84 @@ static void test_ui_touch()
     CHECK(u.page == PG_SETUP);
 }
 
+static void test_tracker_routing()
+{
+    CHECK(route_to_tracker("PING"));
+    CHECK(route_to_tracker("status"));
+    CHECK(route_to_tracker("HOME DRONE"));
+    CHECK(route_to_tracker("HOME 47.1 -1.5 40"));
+    CHECK(!route_to_tracker("HOME"));          // display: home = drone position now
+    CHECK(!route_to_tracker("  home  \r"));
+    CHECK(route_to_tracker("CAL MAG START"));
+    CHECK(!route_to_tracker("CAL"));           // display: touch calibration
+    CHECK(route_to_tracker("SET offset 12"));
+    CHECK(route_to_tracker("MODE AUTO") && route_to_tracker("AIM 90 10") && route_to_tracker("SAVE") && route_to_tracker("FACTORY"));
+    CHECK(!route_to_tracker("BIND my phrase"));
+    CHECK(!route_to_tracker("UID a1b2c3d4e5f6"));
+    CHECK(!route_to_tracker("HELP") && !route_to_tracker("REBOOT") && !route_to_tracker("THEME DARK"));
+    CHECK(!route_to_tracker("SETTINGS x"));    // not the SET verb
+    CHECK(!route_to_tracker(""));
+    char l[32];
+    strcpy(l, "servo pca");
+    ConsoleCmd c = console_parse(l);
+    CHECK(c.op == CON_SERVO && c.value == SERVO_PCA);
+    strcpy(l, "SERVO gpio");
+    CHECK(console_parse(l).value == SERVO_GPIO);
+    strcpy(l, "SERVO maybe");
+    CHECK(console_parse(l).op == CON_ERROR);
+    strcpy(l, "PAGE 5");
+    c = console_parse(l);
+    CHECK(c.op == CON_PAGE && c.value == 5);
+    CHECK(strcmp(servo_out_name(SERVO_PCA), "PCA9685") == 0 && strcmp(servo_out_name(9), "auto") == 0);
+    Settings st;
+    settings_defaults(&st);
+    CHECK(st.servo_out == SERVO_AUTO);
+    st.servo_out = 7;
+    st.page = 5;
+    CHECK(settings_check(&st) && st.servo_out == SERVO_AUTO && st.page == 5);
+
+    // tracker page buttons
+    Settings ss;
+    settings_defaults(&ss);
+    Telemetry t;
+    UiState u;
+    u.settings = &ss;
+    u.telem = &t;
+    u.page = PG_TRACKER;
+    int by = SCR_H - TAB_H - 20;
+    UiAction a;
+    ui_touch(u, TP_DOWN, 30, by);
+    a = ui_touch(u, TP_UP, 30, by);
+    CHECK(strcmp(a.cmd, "HOME DRONE") == 0);
+    ui_touch(u, TP_DOWN, 95, by);
+    a = ui_touch(u, TP_UP, 95, by);
+    CHECK(strcmp(a.cmd, "MODE MANUAL") == 0);
+    u.trk.manual = true;
+    a = ui_touch(u, TP_UP, 95, by);
+    CHECK(strcmp(a.cmd, "MODE AUTO") == 0);
+    a = ui_touch(u, TP_UP, 160, by);           // no compass
+    CHECK(a.cmd[0] == 0);
+    u.trk.mag = "QMC5883L";
+    a = ui_touch(u, TP_UP, 160, by);
+    CHECK(strcmp(a.cmd, "CAL MAG START") == 0);
+    u.trk.cal = 2;
+    a = ui_touch(u, TP_UP, 160, by);
+    CHECK(strcmp(a.cmd, "CAL MAG STOP") == 0);
+    a = ui_touch(u, TP_UP, 220, by);
+    CHECK(a.servoOut && a.save && ss.servo_out == SERVO_GPIO);
+    a = ui_touch(u, TP_UP, 290, by);
+    CHECK(strcmp(a.cmd, "SAVE") == 0);
+    a = ui_touch(u, TP_UP, 160, 60);           // not on a button
+    CHECK(a.cmd[0] == 0 && !a.save);
+    // sixth tab
+    ui_touch(u, TP_DOWN, 300, 230);
+    ui_touch(u, TP_UP, 300, 230);
+    CHECK(u.page == PG_SETUP);
+    ui_touch(u, TP_DOWN, 230, 230);
+    ui_touch(u, TP_UP, 230, 230);
+    CHECK(u.page == PG_TRACKER);
+}
+
 int main()
 {
     test_armed();
@@ -485,6 +563,7 @@ int main()
     test_settings_and_format();
     test_canvas();
     test_ui_touch();
+    test_tracker_routing();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

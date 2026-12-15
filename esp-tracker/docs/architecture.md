@@ -93,7 +93,7 @@ core 2.0.17 (`platform = espressif32@6.9.0`).
 | `compass` | tilt-compensated heading, magnetometer calibration, circular low-pass filter, auto-home averaging |
 | `screen` | the text of the TTGO status screen pages (what to show, in which colour) |
 
-`firmware/src/sensors.cpp` holds the I2C drivers (detection by ID register, non-blocking BMP180 state machine) and
+`firmware/lib/tracker_hw/sensors.cpp` (shared with the T-HMI display) holds the I2C drivers (detection by ID register, non-blocking BMP180 state machine) and
 `firmware/src/display.cpp` paints the screen pages on the ST7735 and debounces the buttons. Both only move bytes; the
 decisions are in the core.
 

@@ -2,7 +2,7 @@
 
 A stand-alone telemetry screen for ExpressLRS drones: a LilyGO **T-HMI** listens to the radio's Backpack over
 ESP-NOW, exactly like the [tracker](../firmware), and shows a HUD, a map with the drone's position, the flight
-data and the radio link. No servo, no PC, no phone: the board, a USB power bank (or its own LiPo) and, for the map,
+data and the radio link. It can also drive the antenna tracker's servos itself (see *Built-in antenna tracker*). No servo, no PC, no phone: the board, a USB power bank (or its own LiPo) and, for the map,
 a micro-SD card.
 
 > **Status: written and tested on a PC only.** The logic and every page are unit-tested and rendered on a PC
@@ -14,6 +14,8 @@ a micro-SD card.
 | ![HUD](docs/01-hud.png) | ![Map](docs/02-map.png) | ![Data](docs/04-data.png) |
 | **Link** | **Settings** | **Link lost: last position** |
 | ![Link](docs/05-link.png) | ![Settings](docs/06-setup.png) | ![Lost](docs/08-map-lost.png) |
+| **Tracker** | | |
+| ![Tracker](docs/06b-tracker.png) | | |
 
 (The map tiles in these pictures are made up by the tests; on the board they come from your SD card.)
 
@@ -97,6 +99,34 @@ runs on its battery.
 **Finding a lost drone:** the last good GPS position is kept on screen and stored in flash (every 10 s while it moves,
 and as soon as the GPS stops), so it survives a reboot. `LAST` in the console prints it with an OpenStreetMap link.
 
+## Built-in antenna tracker
+
+The T-HMI can drive the pan/tilt itself, with the tracker firmware's engine (aiming, over-the-top flip, home,
+compass north, settings) and its I2C sensor drivers, shared from `../firmware/lib`. The three expansion (Grove)
+connectors carry IO15/16, IO17/18 and IO43/44:
+
+| What | Pins | Notes |
+| --- | --- | --- |
+| Servos straight on GPIO | pan 15, tilt 16 | used when no PCA9685 answers |
+| I2C | SDA 17, SCL 18 | PCA9685 servo board (0x40, channels 0 pan / 1 tilt), compass, accelerometer, barometer. If nothing answers, SDA and SCL are swapped automatically at boot |
+| GPS module | RX 44 (GPS TX → 44), TX 43 | NMEA, speed found by itself; averages the home as on the tracker |
+
+Power the servos from a separate 5 V supply (the PCA9685 board has a terminal for it), common ground with the T-HMI.
+*Servos* on the Tracker page (or `SERVO AUTO|GPIO|PCA|OFF`) chooses the output: *auto* = PCA9685 when it answers,
+else GPIO 15/16.
+
+* **Tracker page:** state, azimuth / elevation / distance, pan / tilt and pulse widths, output, home source, compass;
+  a top view with north and the drone's bearing. Buttons: *Départ* (home = drone position, `HOME DRONE`),
+  *Auto / Manuel*, *Calib.* (compass calibration: start, turn the tracker in every direction, *Fin cal.*), *Servos*,
+  *Sauver* (stores the tracker settings, `SAVE`).
+* **One home** for the screen and the tracker: the tracker's (typed, from the cockpit, its GPS, saved) wins; without
+  one, the home the screen takes at arming is given to the tracker.
+* **USB speaks the tracker protocol too:** JSON events and the commands of `../firmware` (`PING`, `STATUS`,
+  `HOME <lat lon alt>|DRONE|CLEAR|GPS`, `MODE`, `AIM`, `SET`, `SAVE`, `FACTORY`, `CAL MAG START|STOP|CLEAR`), so the
+  [cockpit web app](../webapp) and the Python ground station work with the T-HMI plugged in instead of a tracker
+  board. `HOME` and `CAL` without arguments stay the display's (home here, touch calibration); `BIND` / `UID` set
+  the display's UID. Tracker settings are stored like on the tracker (`SAVE`).
+
 ## Flight log
 
 With *Journal SD* on, each arming opens `/fpvlog/NNNN.csv` (5 lines per second, kept 10 s after disarming or losing
@@ -106,7 +136,8 @@ roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fie
 ## Console commands
 
 `HELP`, `STAT`, `BIND <phrase>`, `UID <hex>`, `UNBIND`, `THEME DARK|LIGHT`, `BRIGHT 1-16`, `LOG ON|OFF`,
-`CELLS 0-14` (battery cells, 0 = guess from the first voltage), `PAGE 0-4`, `CAL`, `HOME`, `LAST`, `RESET`, `REBOOT`.
+`CELLS 0-14` (battery cells, 0 = guess from the first voltage), `PAGE 0-5`, `CAL`, `HOME`, `LAST`, `RESET`, `REBOOT`,
+`SERVO AUTO|GPIO|PCA|OFF`, plus the tracker commands above.
 
 ## How it is made
 

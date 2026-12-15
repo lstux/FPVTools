@@ -243,7 +243,7 @@ table.pins th{color:var(--mut); font-weight:700}
     esp32s2:{n:"ESP32-S2",d:"Saola-1 et cartes compatibles, USB natif.",pins:[["Servo pan",5],["Servo tilt",6],["I²C SDA / SCL","8 / 9"],["GPS RX",18]]},
     esp32:{n:"ESP32 classique",d:"Carte de développement ESP32 (DevKit), puce USB-série CP210x ou CH340.",pins:[["Servo pan",25],["Servo tilt",26],["I²C SDA / SCL","21 / 22"],["GPS RX",16]]},
     ttgo_ts:{n:"LilyGO TTGO TS v1.2",d:"ESP32 avec écran 1,8″ et 3 boutons : de quoi vérifier le tracker sans PC.",pins:[["Servo pan",26],["Servo tilt",33],["I²C SDA / SCL","21 / 22"],["GPS RX",32],["Boutons","34 / 35 / 39"]]},
-    thmi:{n:"Écran LilyGO T-HMI",d:"Pas un tracker : un écran de télémétrie autonome (HUD, carte depuis la SD, lien radio). Rien à câbler.",pins:[["Carte SD","tuiles BikeCopilot"],["Console","USB : BIND <phrase>"]]}
+    thmi:{n:"Écran LilyGO T-HMI",d:"Écran de télémétrie autonome (HUD, carte depuis la SD, lien radio) qui peut aussi piloter le tracker. Rien à câbler pour l'écran seul.",pins:[["Servos (GPIO)","15 / 16"],["I²C (PCA9685, capteurs)","17 / 18"],["GPS RX","44"],["Carte SD","tuiles BikeCopilot"]]}
   };
   function el(t,c,x){var e=document.createElement(t); if(c)e.className=c; if(x!=null)e.textContent=x; return e}
   function kb(n){return (n/1024).toFixed(0)+" Ko"}

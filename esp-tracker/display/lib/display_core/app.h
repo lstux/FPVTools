@@ -38,8 +38,13 @@ struct Settings {
     uint8_t page;        // page shown at start-up
     uint8_t zoom;        // map zoom
     TouchCal cal;
+    uint8_t servo_out;   // ServoOut: where the antenna tracker's servos are driven from
 };
-static const uint32_t SETTINGS_MAGIC = 0x44530001; // "DS" v1
+static const uint32_t SETTINGS_MAGIC = 0x44530002; // "DS" v2 (v1 had no servo_out: back to defaults)
+
+// Servo outputs of the built-in antenna tracker: PCA9685 board on the I2C bus, or two GPIO of the expansion connectors.
+enum ServoOut : uint8_t { SERVO_AUTO = 0, SERVO_GPIO = 1, SERVO_PCA = 2, SERVO_OFF = 3 };
+const char *servo_out_name(uint8_t v); // "auto", "GPIO", "PCA9685", "off"
 void settings_defaults(Settings *s);
 // Fixes out-of-range values (after reading the blob); false if the blob is not ours (defaults applied).
 bool settings_check(Settings *s);
@@ -48,14 +53,21 @@ bool settings_check(Settings *s);
 
 enum ConsoleOp : uint8_t {
     CON_NONE, CON_HELP, CON_STAT, CON_BIND, CON_UID, CON_UNBIND, CON_THEME, CON_BRIGHT, CON_LOG,
-    CON_PAGE, CON_CAL, CON_LAST, CON_HOME, CON_RESET, CON_CELLS, CON_REBOOT, CON_ERROR
+    CON_PAGE, CON_CAL, CON_LAST, CON_HOME, CON_RESET, CON_CELLS, CON_REBOOT, CON_SERVO, CON_ERROR
 };
 struct ConsoleCmd {
     ConsoleOp op;
-    int value;            // THEME (0/1), BRIGHT, LOG (0/1), PAGE, CELLS
+    int value;            // THEME (0/1), BRIGHT, LOG (0/1), PAGE, CELLS, SERVO (ServoOut)
     uint8_t uid[6];       // BIND, UID
     const char *error;    // CON_ERROR: message
 };
+// The USB port speaks two languages: the antenna tracker protocol (JSON events out, commands of
+// esp-tracker/firmware in: PING, STATUS, HOME <lat lon alt|DRONE|CLEAR|GPS>, MODE, AIM, SET, SAVE, FACTORY,
+// CAL MAG ...), so the cockpit web app and the Python ground station work with this board, and the
+// display's own commands (THEME, BRIGHT, LOG, PAGE, CAL, HOME alone, SERVO...). BIND / UID / HELP / REBOOT
+// are the display's (it keeps the UID). Returns true for a line meant for the tracker.
+bool route_to_tracker(const char *line);
+
 // Parses one line (modified in place). The bind phrase is used to derive the UID and then forgotten.
 ConsoleCmd console_parse(char *line);
 // The line as it may be echoed: "BIND ***" instead of the phrase.

@@ -1,3 +1,4 @@
+// Shared by the tracker firmware and the T-HMI display firmware (esp-tracker/display): Arduino + Wire only.
 // Optional I2C sensors on the tracker: accelerometer (level / tilt compensation), magnetometer
 // (compass, to find north) and barometer. Everything is auto-detected at boot; missing parts are
 // simply reported as absent. The maths lives in lib/tracker_core (compass.*, baro_calc.*).

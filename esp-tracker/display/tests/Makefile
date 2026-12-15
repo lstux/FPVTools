@@ -26,7 +26,7 @@ shots: build/shots
 	./build/shots build/sd build/png
 	python3 to_png.py build/png
 
-SYN := $(CXX) -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Istubs -I../../firmware/tests/stubs -I$(CORE) -I$(TRK) -I../include
+SYN := $(CXX) -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Istubs -I../../firmware/tests/stubs -I$(CORE) -I$(TRK) -I../../firmware/lib/tracker_hw -I../include
 syntax:
 	for f in ../src/*.cpp; do $(SYN) $$f || exit 1; done
 
