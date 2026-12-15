@@ -26,8 +26,8 @@ golden: build/dump_events
 
 # Catches typos / type errors in the hardware glue. It is NOT a substitute for a real
 # PlatformIO build: the stubs only mimic the subset of the Arduino-ESP32 API that main.cpp uses.
-GLUE := ../src/main.cpp ../src/sensors.cpp ../src/display.cpp
-SYN  := $(CXX) -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Istubs -I$(CORE) -I../include
+GLUE := ../src/main.cpp ../lib/tracker_hw/sensors.cpp ../src/display.cpp
+SYN  := $(CXX) -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Istubs -I$(CORE) -I../lib/tracker_hw -I../include
 syntax:
 	# C3-like: USB-CDC, no sensors, no screen
 	for f in $(GLUE); do $(SYN) -DARDUINO_USB_CDC_ON_BOOT=1 -DPIN_PAN=4 -DPIN_TILT=5 $$f || exit 1; done

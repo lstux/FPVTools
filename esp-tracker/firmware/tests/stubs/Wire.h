@@ -3,6 +3,7 @@
 #include <stdint.h>
 struct TwoWire {
     bool begin(int sda, int scl);
+    bool end();
     void setClock(uint32_t hz);
     void beginTransmission(uint8_t addr);
     size_t write(uint8_t b);

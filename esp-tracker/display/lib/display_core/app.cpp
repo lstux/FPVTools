@@ -78,7 +78,8 @@ bool settings_check(Settings *s)
     if (s->bright < 1 || s->bright > 16) s->bright = 16;
     if (s->log > 1) s->log = 1;
     if (s->cells > 14) s->cells = 0;
-    if (s->page > 4) s->page = 0;
+    if (s->page > 5) s->page = 0;
+    if (s->servo_out > SERVO_OFF) s->servo_out = SERVO_AUTO;
     if (s->zoom < 3 || s->zoom > 19) s->zoom = 15;
     if (s->has_uid > 1) s->has_uid = 0;
     if (s->cal.valid && (s->cal.xr0 == s->cal.xr1 || s->cal.yr0 == s->cal.yr1)) s->cal.valid = 0;
@@ -97,7 +98,10 @@ const char CONSOLE_HELP[] =
     "  BRIGHT <1-16>     luminosite\n"
     "  LOG ON|OFF        journal de vol CSV sur la SD\n"
     "  CELLS <0-14>      nombre d'elements de la batterie (0 = deviner)\n"
-    "  PAGE <0-4>        HUD, carte, donnees, lien, reglages\n"
+    "  PAGE <0-5>        HUD, carte, donnees, lien, tracker, reglages\n"
+    "  SERVO AUTO|GPIO|PCA|OFF  servos du tracker : PCA9685 (I2C) ou GPIO 15/16\n"
+    "Tracker (comme esp-tracker/firmware) : PING, STATUS, HOME <lat lon alt>|DRONE|CLEAR|GPS,\n"
+    "  MODE AUTO|MANUAL, AIM <pan> <tilt>, SET <cle> <valeur>, SAVE, FACTORY, CAL MAG START|STOP|CLEAR\n"
     "  CAL               recalibrer le tactile\n"
     "  HOME              point de depart = position actuelle du drone\n"
     "  LAST              derniere position connue du drone\n"
@@ -190,7 +194,7 @@ ConsoleCmd console_parse(char *line)
         return c;
     }
     if (ieq(p, "PAGE")) {
-        if (!number(arg, 0, 4, &c.value)) return err("PAGE : 0 a 4");
+        if (!number(arg, 0, 5, &c.value)) return err("PAGE : 0 a 5");
         c.op = CON_PAGE;
         return c;
     }
@@ -199,7 +203,46 @@ ConsoleCmd console_parse(char *line)
         c.op = CON_CELLS;
         return c;
     }
+    if (ieq(p, "SERVO")) {
+        if (ieq(arg, "AUTO")) c.value = SERVO_AUTO;
+        else if (ieq(arg, "GPIO")) c.value = SERVO_GPIO;
+        else if (ieq(arg, "PCA") || ieq(arg, "PCA9685")) c.value = SERVO_PCA;
+        else if (ieq(arg, "OFF")) c.value = SERVO_OFF;
+        else return err("SERVO : AUTO, GPIO, PCA ou OFF");
+        c.op = CON_SERVO;
+        return c;
+    }
     return err("commande inconnue (HELP)");
+}
+
+const char *servo_out_name(uint8_t v)
+{
+    switch (v) {
+    case SERVO_GPIO: return "GPIO";
+    case SERVO_PCA: return "PCA9685";
+    case SERVO_OFF: return "off";
+    default: return "auto";
+    }
+}
+
+bool route_to_tracker(const char *line)
+{
+    while (*line == ' ' || *line == '\t') ++line;
+    char verb[12] = {0};
+    int n = 0;
+    while (line[n] && line[n] != ' ' && line[n] != '\t' && line[n] != '\r' && line[n] != '\n' && n < 11) {
+        verb[n] = line[n];
+        ++n;
+    }
+    if (line[n] && line[n] != ' ' && line[n] != '\t' && line[n] != '\r' && line[n] != '\n') return false; // longer word
+    const char *rest = line + n;
+    while (*rest == ' ' || *rest == '\t') ++rest;
+    bool hasArg = *rest && *rest != '\r' && *rest != '\n';
+    static const char *const always[] = {"PING", "STATUS", "MODE", "AIM", "SET", "SAVE", "FACTORY"};
+    for (const char *v : always)
+        if (ieq(verb, v)) return true;
+    if (ieq(verb, "HOME") || ieq(verb, "CAL")) return hasArg; // HOME / CAL alone: the display's
+    return false;
 }
 
 void console_echo(const char *line, char *out, size_t n)

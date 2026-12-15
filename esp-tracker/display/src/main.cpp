@@ -28,6 +28,7 @@
 #include "msp.h"
 #include "telem.h"
 #include "tilemap.h"
+#include "tracker_node.h"
 #include "ui.h"
 
 static TFT_eSPI tft;
@@ -45,6 +46,7 @@ static Telemetry telem;
 static TileCache tiles;
 static GpxRoute route;
 static UiState ui;
+static TrackerNode node;   // built-in antenna tracker + tracker protocol on USB
 
 // ---- ESP-NOW ---------------------------------------------------------------------------------------------
 
@@ -63,7 +65,10 @@ static void onRecvCommon(const uint8_t *src, const uint8_t *data, int len)
     NowPkt p;
     p.len = (uint8_t)len;
     memcpy(p.data, data, (size_t)len);
-    if (xQueueSend(rxQueue, &p, 0) != pdTRUE) ++dropped;
+    if (xQueueSend(rxQueue, &p, 0) != pdTRUE) {
+        ++dropped;
+        node.onDropped();
+    }
 }
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
 static void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) { onRecvCommon(info->src_addr, data, len); }
@@ -91,9 +96,46 @@ static void handlePacket(const NowPkt &p, uint32_t now)
     static MspParser parser;
     MspPacket msp;
     telem.onEspNowPacket(now);
+    node.onEspNowPacket(now);
     parser.reset(); // each ESP-NOW payload holds whole MSP packets
-    for (uint8_t i = 0; i < p.len; ++i)
-        if (parser.feed(p.data[i], &msp) && msp.function == MSP_ELRS_BACKPACK_CRSF_TLM) telem.onCrsf(msp.payload, msp.size, now);
+    for (uint8_t i = 0; i < p.len; ++i) {
+        if (!parser.feed(p.data[i], &msp)) continue;
+        node.onMsp(true);
+        if (msp.function != MSP_ELRS_BACKPACK_CRSF_TLM) continue;
+        telem.onCrsf(msp.payload, msp.size, now);
+        node.onCrsf(msp.payload, msp.size, now);
+    }
+}
+
+// Home = the drone's position now (display menu, HOME command): for the screen and the tracker alike.
+static bool homeFromDrone()
+{
+    if (!telem.hasLast) return false;
+    telem.homeLat = telem.lastLat;
+    telem.homeLon = telem.lastLon;
+    telem.homeAlt = telem.lastAlt;
+    telem.hasHome = telem.homeLocked = true;
+    node.setHome(telem.lastLat, telem.lastLon, telem.lastAlt, HOME_SRC_DRONE);
+    return true;
+}
+
+// One home for the screen and the tracker. The tracker's (saved with SAVE, set from the cockpit, its GPS...) wins;
+// without one, the home the screen takes by itself at arming is given to the tracker.
+static bool trackerHadHome = false;
+static void syncHome()
+{
+    TrackerConfig &c = node.tracker().cfg;
+    if (c.home_valid) {
+        telem.homeLat = c.home_lat;
+        telem.homeLon = c.home_lon;
+        telem.homeAlt = c.home_alt;
+        telem.hasHome = telem.homeLocked = true;
+    } else if (trackerHadHome) {
+        telem.resetHome(); // HOME CLEAR
+    } else if (telem.hasHome && telem.homeLocked) {
+        node.setHome(telem.homeLat, telem.homeLon, telem.homeAlt, HOME_SRC_DRONE);
+    }
+    trackerHadHome = c.home_valid;
 }
 
 // ---- settings and last position (NVS) -------------------------------------------------------------------
@@ -359,13 +401,17 @@ static void runCommand(char *line, uint32_t now)
     switch (c.op) {
     case CON_NONE: break;
     case CON_ERROR: Serial.printf("erreur : %s\n", c.error); break;
-    case CON_HELP: Serial.print(CONSOLE_HELP); break;
+    case CON_HELP:
+        Serial.print(CONSOLE_HELP);
+        node.command("HELP", now);
+        break;
     case CON_STAT: printStat(now); break;
     case CON_BIND:
     case CON_UID:
         memcpy(settings.uid, c.uid, 6);
         settings.has_uid = 1;
         saveSettings();
+        node.announceAck(c.op == CON_BIND ? "BIND" : "UID");
         Serial.printf("UID %02x%02x%02x%02x%02x%02x enregistre, redemarrage\n", c.uid[0], c.uid[1], c.uid[2], c.uid[3],
                       c.uid[4], c.uid[5]);
         delay(200);
@@ -422,15 +468,13 @@ static void runCommand(char *line, uint32_t now)
         }
         break;
     case CON_HOME:
-        if (telem.hasLast) {
-            telem.homeLat = telem.lastLat;
-            telem.homeLon = telem.lastLon;
-            telem.homeAlt = telem.lastAlt;
-            telem.hasHome = telem.homeLocked = true;
-            Serial.println("ok");
-        } else {
-            Serial.println("pas de position du drone");
-        }
+        Serial.println(homeFromDrone() ? "ok" : "pas de position du drone");
+        break;
+    case CON_SERVO:
+        settings.servo_out = (uint8_t)c.value;
+        saveSettings();
+        node.setServoOut(settings.servo_out);
+        Serial.printf("servos : %s\n", servo_out_name(settings.servo_out));
         break;
     case CON_RESET:
         telem.resetStats();
@@ -450,7 +494,10 @@ static void pollSerial(uint32_t now)
         if (c == '\n' || c == '\r') {
             if (lineLen) {
                 lineBuf[lineLen] = 0;
-                runCommand(lineBuf, now);
+                if (route_to_tracker(lineBuf))
+                    node.command(lineBuf, now);
+                else
+                    runCommand(lineBuf, now);
                 memset(lineBuf, 0, sizeof(lineBuf)); // the bind phrase must not linger
                 lineLen = 0;
             }
@@ -471,14 +518,14 @@ static void applyAction(const UiAction &a)
     if (a.brightness) setBrightness(settings.bright);
     if (a.theme) chooseTileDir();
     if (a.log && !settings.log) logStop();
-    if (a.setHome && telem.hasLast) {
-        telem.homeLat = telem.lastLat;
-        telem.homeLon = telem.lastLon;
-        telem.homeAlt = telem.lastAlt;
-        telem.hasHome = telem.homeLocked = true;
-    }
+    if (a.setHome) homeFromDrone();
     if (a.resetStats) telem.resetStats();
     if (a.save) saveSettings();
+    if (a.servoOut) node.setServoOut(settings.servo_out);
+    if (a.cmd[0]) {
+        node.command(a.cmd, millis());
+        if (!node.lastOk()) ui_toast(ui, node.lastResult(), 3000);
+    }
     if (a.calibrate) calibrateTouch();
 }
 
@@ -613,6 +660,7 @@ void setup()
 
     rxQueue = xQueueCreate(16, sizeof(NowPkt));
     ui.espnowOn = settings.has_uid && startEspNow();
+    node.begin(settings.servo_out, settings.uid, settings.has_uid, ui.espnowOn, millis());
 
     ui.settings = &settings;
     ui.telem = &telem;
@@ -650,6 +698,8 @@ void loop()
         touched = true;
     }
 
+    node.poll(now);
+    syncHome();
     logPoll(now);
     saveLastPosition(now, !telem.fresh(telem.t_gps, now)); // also right away when the GPS stops
 
@@ -668,6 +718,7 @@ void loop()
         lastDraw = now;
         ui.now = now;
         Canvas cv(fb, SCR_W, SCR_H);
+        node.fillView(ui.trk, now);
         ui_draw(cv, ui);
         push();
     }

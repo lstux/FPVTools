@@ -13,7 +13,32 @@ static const int BAR_H = 20;                  // status bar
 static const int TAB_H = 26;                  // page tabs
 static const int CONTENT_Y = BAR_H, CONTENT_H = SCR_H - BAR_H - TAB_H;
 
-enum Page : uint8_t { PG_HUD = 0, PG_MAP, PG_DATA, PG_LINK, PG_SETUP, PG_COUNT };
+enum Page : uint8_t { PG_HUD = 0, PG_MAP, PG_DATA, PG_LINK, PG_TRACKER, PG_SETUP, PG_COUNT };
+static const int TAB_W = SCR_W / PG_COUNT;
+
+// What the built-in antenna tracker is doing (filled by the firmware from its Tracker, for the Tracker page).
+struct TrackerView {
+    bool manual = false;
+    bool tracking = false;      // auto mode, home set and recent drone GPS
+    bool home = false;
+    const char *homeSrc = "";   // "manual", "drone", "gps"
+    bool geo = false;           // azimuth / elevation / distance valid
+    float az = 0, el = 0, dist = 0;
+    float pan = 90, tilt = 0;   // current servo angles (degrees)
+    uint16_t panUs = 1500, tiltUs = 1500;
+    bool flipped = false;
+    uint8_t servoOut = 0;       // setting (ServoOut)
+    const char *output = "";    // what is actually driven: "PCA9685", "GPIO 15/16", "aucune"
+    float offset = 0;           // azimuth of pan = 0 (degrees)
+    const char *mag = "";       // compass chip, "" if none
+    bool heading = false;
+    float headingDeg = 0;
+    uint8_t cal = 0;            // 0 none, 1 calibrated, 2 running
+    uint8_t calCov = 0;         // %
+    bool northAuto = false;
+    bool tgps = false;          // GPS module on the tracker
+    uint8_t tsats = 0;
+};
 
 struct UiState {
     // given by the firmware
@@ -28,6 +53,7 @@ struct UiState {
     char logName[24] = "";
     float boardVolts = 0;       // T-HMI battery (0 = on USB / unknown)
     const char *version = "";
+    TrackerView trk;
 
     // owned by the UI
     uint8_t page = PG_HUD;
@@ -61,6 +87,8 @@ struct UiAction {
     bool calibrate = false;     // run the touch calibration
     bool setHome = false;       // home = current drone position
     bool resetStats = false;
+    bool servoOut = false;      // settings->servo_out changed: re-initialise the servo outputs
+    char cmd[32] = "";          // tracker command to run (same as typed on the USB port), e.g. "HOME DRONE"
 };
 
 enum TouchPhase : uint8_t { TP_DOWN, TP_MOVE, TP_UP };

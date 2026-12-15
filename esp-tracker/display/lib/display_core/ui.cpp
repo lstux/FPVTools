@@ -206,16 +206,16 @@ static void statusBar(Canvas &cv, const UiState &u)
 
 static void tabs(Canvas &cv, const UiState &u)
 {
-    static const char *const names[PG_COUNT] = {"HUD", "Carte", "Données", "Lien", "Réglages"};
+    static const char *const names[PG_COUNT] = {"HUD", "Carte", "Données", "Lien", "Tracker", "Réglages"};
     int y = SCR_H - TAB_H;
     cv.fillRect(0, y, SCR_W, TAB_H, C::PANEL);
     cv.hline(0, y, SCR_W, C::BORDER);
     for (int i = 0; i < PG_COUNT; ++i) {
-        int x = i * 64;
+        int x = i * TAB_W;
         bool on = i == u.page;
         if (i) cv.vline(x, y + 5, TAB_H - 10, C::BORDER);
-        cv.text(on ? FONT_BODY : FONT_SMALL, x + 32, y + 17, names[i], on ? C::CYAN : C::SEC, AL_CENTER);
-        if (on) cv.fillRoundRect(x + 14, SCR_H - 3, 36, 3, 1.5f, C::CYAN);
+        cv.text(FONT_SMALL, x + TAB_W / 2, y + 16, names[i], on ? C::CYAN : C::SEC, AL_CENTER);
+        if (on) cv.fillRoundRect(x + 8, SCR_H - 3, TAB_W - 16, 3, 1.5f, C::CYAN);
     }
 }
 
@@ -776,6 +776,91 @@ static void pageLink(Canvas &cv, UiState &u)
     }
 }
 
+// ---- tracker -----------------------------------------------------------------------------------------------------
+
+static const int TRK_BTN_Y = CONTENT_Y + CONTENT_H - 36, TRK_BTN_H = 32, TRK_BTN_W = 60, TRK_BTN_GAP = 3;
+
+static const char *trkButtonLabel(const TrackerView &k, int i)
+{
+    switch (i) {
+    case 0: return "Départ";
+    case 1: return k.manual ? "Manuel" : "Auto";
+    case 2: return k.cal == 2 ? "Fin cal." : "Calib.";
+    case 3: return "Servos";
+    default: return "Sauver";
+    }
+}
+
+static void pageTracker(Canvas &cv, UiState &u)
+{
+    const TrackerView &k = u.trk;
+    cv.fillRect(0, CONTENT_Y, SCR_W, CONTENT_H, C::BG);
+    char b[48];
+
+    // top view: where the drone is (cyan) and the antenna's zero direction (offset, grey)
+    const float cx = 64, cy = CONTENT_Y + 70, r = 46;
+    cv.ring(cx, cy, r, 1.5f, C::BORDER);
+    for (int a = 0; a < 360; a += 30) {
+        float s = sinf(a * DEG), c = cosf(a * DEG), len = a % 90 ? 4.0f : 7.0f;
+        cv.line(cx + s * (r - len), cy - c * (r - len), cx + s * r, cy - c * r, 1.4f, a % 90 ? C::TER : C::SEC);
+    }
+    static const char *const card[4] = {"N", "E", "S", "O"};
+    for (int i = 0; i < 4; ++i) {
+        float s = sinf(i * 90 * DEG), c = cosf(i * 90 * DEG);
+        cv.text(FONT_SMALL, (int)(cx + s * (r + 9)), (int)(cy - c * (r + 9)) + 4, card[i], i ? C::SEC : C::CYAN, AL_CENTER);
+    }
+    {
+        float s = sinf(k.offset * DEG), c = cosf(k.offset * DEG);
+        cv.line(cx, cy, cx + s * (r - 10), cy - c * (r - 10), 1.2f, C::TER);
+    }
+    if (k.geo) {
+        float s = sinf(k.az * DEG), c = cosf(k.az * DEG);
+        cv.line(cx, cy, cx + s * (r - 4), cy - c * (r - 4), 2.4f, C::CYAN);
+        arrow(cv, cx + s * (r - 6), cy - c * (r - 6), 6, k.az, C::CYAN, C::BG);
+    }
+    cv.fillCircle(cx, cy, 4, k.home ? C::MAGENTA : C::TER);
+
+    // readout
+    int x = 128, y = CONTENT_Y + 16;
+    const int dy = 17;
+    auto row = [&](const char *key, const char *val, uint16_t col) {
+        cv.text(FONT_SMALL, x, y, key, C::SEC);
+        cv.text(FONT_SMALL, SCR_W - 6, y, val, col, AL_RIGHT);
+        y += dy;
+    };
+    const char *state = k.manual ? "manuel" : (k.tracking ? "suivi" : (!k.home ? "pas de départ" : "attente GPS drone"));
+    row("État", state, k.tracking ? C::GREEN : (k.manual ? C::CYAN : C::AMBER));
+    if (k.geo) snprintf(b, sizeof(b), "%03.0f°  %.1f°", k.az, k.el); else snprintf(b, sizeof(b), "---");
+    row("Azimut / élévation", b, k.geo ? C::TXT : C::TER);
+    if (k.geo) {
+        char unit[4], v[16];
+        fmt_dist(v, sizeof(v), unit, sizeof(unit), k.dist);
+        snprintf(b, sizeof(b), "%s %s", v, unit);
+    } else snprintf(b, sizeof(b), "---");
+    row("Distance", b, k.geo ? C::TXT : C::TER);
+    snprintf(b, sizeof(b), "%.0f° / %.0f°%s", k.pan, k.tilt, k.flipped ? " (retourné)" : "");
+    row("Pan / tilt", b, C::TXT);
+    snprintf(b, sizeof(b), "%u / %u µs", k.panUs, k.tiltUs);
+    row("Servos", b, C::SEC);
+    snprintf(b, sizeof(b), "%s%s", k.output, k.servoOut == SERVO_AUTO ? " (auto)" : "");
+    row("Sortie", b, *k.output && strcmp(k.output, "aucune") ? C::TXT : C::AMBER);
+    if (k.home) snprintf(b, sizeof(b), "%s", strcmp(k.homeSrc, "drone") == 0 ? "position du drone" : strcmp(k.homeSrc, "gps") == 0 ? "GPS du tracker" : "saisi");
+    else snprintf(b, sizeof(b), "non défini");
+    row("Départ", b, k.home ? C::TXT : C::AMBER);
+    if (!*k.mag) snprintf(b, sizeof(b), "absente");
+    else if (k.cal == 2) snprintf(b, sizeof(b), "calibration %u %%", k.calCov);
+    else if (k.heading) snprintf(b, sizeof(b), "%03.0f°%s%s", k.headingDeg, k.cal ? "" : " non calibrée", k.northAuto ? " (nord auto)" : "");
+    else snprintf(b, sizeof(b), "%s", k.mag);
+    row("Boussole", b, *k.mag ? (k.cal == 1 ? C::TXT : C::AMBER) : C::TER);
+
+    // under the rose: GPS of the tracker
+    if (k.tgps) snprintf(b, sizeof(b), "GPS tracker %u sat", k.tsats); else snprintf(b, sizeof(b), "nord = %03.0f°", k.offset);
+    cv.text(FONT_SMALL, (int)cx, CONTENT_Y + 148, b, C::SEC, AL_CENTER);
+
+    for (int i = 0; i < 5; ++i)
+        button(cv, 4 + i * (TRK_BTN_W + TRK_BTN_GAP), TRK_BTN_Y, TRK_BTN_W, TRK_BTN_H, trkButtonLabel(k, i), i == 1 && k.manual);
+}
+
 // ---- settings ---------------------------------------------------------------------------------------------------
 
 static const int SET_ROW_H = 34, SET_Y0 = CONTENT_Y + 4;
@@ -842,6 +927,7 @@ void ui_draw(Canvas &cv, UiState &u)
     case PG_MAP: pageMap(cv, u); break;
     case PG_DATA: pageData(cv, u); break;
     case PG_LINK: pageLink(cv, u); break;
+    case PG_TRACKER: pageTracker(cv, u); break;
     default: pageSetup(cv, u); break;
     }
     cv.resetClip();
@@ -904,7 +990,7 @@ UiAction ui_touch(UiState &u, TouchPhase ph, int x, int y)
     // tabs
     if (y >= SCR_H - TAB_H) {
         if (ph == TP_UP && !u.dragMoved) {
-            int p = x / 64;
+            int p = x / TAB_W;
             if (p >= 0 && p < PG_COUNT && p != u.page) {
                 u.page = (uint8_t)p;
                 s.page = u.page;
@@ -959,6 +1045,31 @@ UiAction ui_touch(UiState &u, TouchPhase ph, int x, int y)
     }
     if (ph == TP_DOWN) u.dragMoved = false;
     if (ph != TP_UP) return a;
+    if (u.page == PG_TRACKER) {
+        if (y < TRK_BTN_Y - 2 || y > TRK_BTN_Y + TRK_BTN_H + 2) return a;
+        int i = (x - 4) / (TRK_BTN_W + TRK_BTN_GAP);
+        if (i < 0 || i > 4) return a;
+        const TrackerView &k = u.trk;
+        switch (i) {
+        case 0: snprintf(a.cmd, sizeof(a.cmd), "HOME DRONE"); break;
+        case 1: snprintf(a.cmd, sizeof(a.cmd), k.manual ? "MODE AUTO" : "MODE MANUAL"); break;
+        case 2:
+            if (!*k.mag) { ui_toast(u, "Pas de boussole"); return a; }
+            snprintf(a.cmd, sizeof(a.cmd), k.cal == 2 ? "CAL MAG STOP" : "CAL MAG START");
+            if (k.cal != 2) ui_toast(u, "Tourne le tracker dans tous les sens", 3500);
+            break;
+        case 3: {
+            s.servo_out = (uint8_t)((s.servo_out + 1) % 4);
+            a.servoOut = a.save = true;
+            char m[40];
+            snprintf(m, sizeof(m), "Servos : %s", servo_out_name(s.servo_out));
+            ui_toast(u, m);
+            break;
+        }
+        default: snprintf(a.cmd, sizeof(a.cmd), "SAVE"); ui_toast(u, "Réglages du tracker enregistrés"); break;
+        }
+        return a;
+    }
     if (u.page == PG_SETUP) {
         int row = (y - SET_Y0) / SET_ROW_H;
         if (y < SET_Y0) return a;

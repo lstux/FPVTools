@@ -29,3 +29,15 @@
 #define PIN_SD_D0 13
 
 #define ESPNOW_CHANNEL 1
+
+// ---- built-in antenna tracker, on the three expansion (Grove) connectors: IO15/16, IO17/18, IO43/44 -----------
+#define PIN_SDA 17          // I2C: PCA9685 servo board, compass / accelerometer / barometer (SDA and SCL are
+#define PIN_SCL 18          // swapped automatically at boot if nothing answers this way round)
+#define PIN_GPS_RX 44       // GPS module TX -> this pin (UART1; UART0's pins are free, the console is on USB)
+#define PIN_GPS_TX 43
+#define PIN_SERVO_PAN 15    // servos straight on GPIO (when there is no PCA9685)
+#define PIN_SERVO_TILT 16
+#define PIN_SERVO_TEXT "15/16"
+#define PCA9685_ADDR 0x40
+#define PCA9685_CH_PAN 0
+#define PCA9685_CH_TILT 1
