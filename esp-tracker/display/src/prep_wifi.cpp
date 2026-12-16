@@ -19,6 +19,8 @@ static volatile bool active = false;
 static char ssidCopy[33] = "";
 static uint32_t enteredAt = 0;
 static char stateText[64] = "";
+static char tmpl[200] = "";            // tile URL template (tile_template), under `lock`
+static bool lightTheme = false;        // {theme} = light, and themed tiles go to /tiles_light
 
 static const int DONE_MAX = 16;        // finished tiles waiting for the main loop (cache refresh)
 static TileXY doneTiles[DONE_MAX];
@@ -64,12 +66,12 @@ static bool ensureDir(const char *p)
     return SD_MMC.exists(p) || SD_MMC.mkdir(p);
 }
 
-static bool writeTile(const TileXY &t)
+static bool writeTile(const TileXY &t, const char *root)
 {
     char dir[48], path[64], tmp[64];
-    snprintf(dir, sizeof(dir), "%s/%d", TILE_PREP_DIR, t.z);
-    if (!ensureDir(TILE_PREP_DIR) || !ensureDir(dir)) return false;
-    snprintf(dir, sizeof(dir), "%s/%d/%ld", TILE_PREP_DIR, t.z, (long)t.x);
+    snprintf(dir, sizeof(dir), "%s/%d", root, t.z);
+    if (!ensureDir(root) || !ensureDir(dir)) return false;
+    snprintf(dir, sizeof(dir), "%s/%d/%ld", root, t.z, (long)t.x);
     if (!ensureDir(dir)) return false;
     snprintf(path, sizeof(path), "%s/%ld.raw", dir, (long)t.y);
     snprintf(tmp, sizeof(tmp), "%s/%ld.tmp", dir, (long)t.y);
@@ -87,10 +89,11 @@ static bool writeTile(const TileXY &t)
 
 static void downloadTask(void *)
 {
-    WiFiClientSecure client;
-    client.setInsecure(); // public map pictures: no secret to protect, and no CA bundle to keep up to date
+    WiFiClientSecure tls;
+    tls.setInsecure(); // map pictures: no secret to protect; a home server often has its own certificate
+    WiFiClient plain;
     HTTPClient http;
-    http.setReuse(true); // keep the TLS connection between tiles
+    http.setReuse(true); // keep the connection between tiles
     http.setUserAgent(TILE_PREP_UA);
     http.setTimeout(15000);
     for (;;) {
@@ -99,25 +102,31 @@ static void downloadTask(void *)
             continue;
         }
         TileXY t;
+        char tm[200];
         xSemaphoreTake(lock, portMAX_DELAY);
         bool got = queue.next(&t, millis());
+        snprintf(tm, sizeof(tm), "%s", tmpl);
+        bool light = lightTheme;
         xSemaphoreGive(lock);
         if (!got) {
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
-        char url[80];
-        tile_url(url, sizeof(url), t);
+        char url[240];
+        tile_url(url, sizeof(url), tm, t, light);
+        // a server that draws the theme: straight into the theme's folder; otherwise /tiles_osm
+        const char *root = tile_themed(tm) ? (light ? "/tiles_light" : "/tiles_dark") : TILE_PREP_DIR;
         bool ok = false;
         int code = -1;
-        if (http.begin(client, url)) {
+        bool began = strncmp(url, "https://", 8) == 0 ? http.begin(tls, url) : http.begin(plain, url);
+        if (began) {
             code = http.GET();
             if (code == 200) {
                 BufStream body;
                 http.writeToStream(&body);
                 const char *err = "";
                 if (!body.overflow && body.len > 0 && tilepng_decode(pngWork, pngBuf, (int)body.len, rawBuf, &err))
-                    ok = writeTile(t);
+                    ok = writeTile(t, root);
             }
             http.end();
         }
@@ -125,7 +134,7 @@ static void downloadTask(void *)
         queue.done(t, ok, millis());
         if (code == 403 || code == 418 || code == 429) {
             char why[48];
-            snprintf(why, sizeof(why), "OSM refuse (HTTP %d)", code);
+            snprintf(why, sizeof(why), "serveur : refus (HTTP %d)", code);
             queue.stop(why);
         }
         if (ok && doneCount < DONE_MAX) doneTiles[doneCount++] = t;
@@ -144,9 +153,12 @@ void prep_setup(TileCache *tiles)
     if (pngBuf && rawBuf && pngWork) xTaskCreatePinnedToCore(downloadTask, "tiles", 12288, nullptr, 1, nullptr, 0);
 }
 
-bool prep_enter(const char *ssid, const char *pass)
+bool prep_enter(const char *ssid, const char *pass, const char *urlTemplate)
 {
     if (!pngBuf || !rawBuf || !pngWork || !ssid || !*ssid) return false;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    snprintf(tmpl, sizeof(tmpl), "%s", urlTemplate);
+    xSemaphoreGive(lock);
     snprintf(ssidCopy, sizeof(ssidCopy), "%s", ssid);
     WiFi.disconnect(true);
     WiFi.mode(WIFI_STA);
@@ -168,6 +180,14 @@ void prep_exit()
 }
 
 bool prep_active() { return active; }
+
+void prep_theme(bool light)
+{
+    if (!lock) return;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    lightTheme = light;
+    xSemaphoreGive(lock);
+}
 
 void prep_want(const TileXY *t, int n, uint32_t now)
 {

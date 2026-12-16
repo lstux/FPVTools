@@ -1,4 +1,5 @@
 #include "app.h"
+#include "tileprep.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -106,6 +107,8 @@ const char CONSOLE_HELP[] =
     "  WIFI <ssid> <mdp> Wi-Fi du mode preparation (\"ssid avec espaces\" entre guillemets) ; WIFI : voir ; WIFI CLEAR\n"
     "  PREP ON|OFF       mode preparation : Wi-Fi, les tuiles regardees sur la carte sont gardees sur la SD\n"
     "  GOTO <lat> <lon>  centre la carte (pour preparer un terrain)\n"
+    "  TILES <adresse>   serveur de tuiles du mode preparation (ex. http://192.168.1.20:8080), ecrit dans\n"
+    "                    /tiles.url sur la SD ; TILES : voir ; TILES CLEAR\n"
     "  HOME              point de depart = position actuelle du drone\n"
     "  LAST              derniere position connue du drone\n"
     "  RESET             remet a zero chrono et maxima\n"
@@ -246,6 +249,18 @@ ConsoleCmd console_parse(char *line)
         if (e1 == arg || e2 == e1 || *e2 || c.lat < -85 || c.lat > 85 || c.lon < -180 || c.lon > 180)
             return err("GOTO : <latitude> <longitude> en degres decimaux");
         c.op = CON_GOTO;
+        return c;
+    }
+    if (ieq(p, "TILES")) {
+        if (!*arg) { c.op = CON_TILES_SHOW; return c; }
+        if (ieq(arg, "CLEAR")) { c.op = CON_TILES_CLEAR; return c; }
+        char tm[200];
+        if (strlen(arg) >= sizeof(c.url) || !tile_template(arg, tm, sizeof(tm)))
+            return err("TILES : adresse http(s)://... (serveur, ou modele avec {z} {x} {y})");
+        if (tile_forbidden(tm))
+            return err("TILES : serveurs OpenStreetMap refuses (usage hors ligne interdit)");
+        snprintf(c.url, sizeof(c.url), "%s", arg);
+        c.op = CON_TILES;
         return c;
     }
     if (ieq(p, "SERVO")) {

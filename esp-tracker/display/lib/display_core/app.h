@@ -54,7 +54,8 @@ bool settings_check(Settings *s);
 enum ConsoleOp : uint8_t {
     CON_NONE, CON_HELP, CON_STAT, CON_BIND, CON_UID, CON_UNBIND, CON_THEME, CON_BRIGHT, CON_LOG,
     CON_PAGE, CON_CAL, CON_LAST, CON_HOME, CON_RESET, CON_CELLS, CON_REBOOT, CON_SERVO,
-    CON_WIFI, CON_WIFI_SHOW, CON_WIFI_CLEAR, CON_PREP, CON_GOTO, CON_ERROR
+    CON_WIFI, CON_WIFI_SHOW, CON_WIFI_CLEAR, CON_PREP, CON_GOTO, CON_TILES, CON_TILES_SHOW, CON_TILES_CLEAR,
+    CON_ERROR
 };
 struct ConsoleCmd {
     ConsoleOp op;
@@ -64,6 +65,7 @@ struct ConsoleCmd {
     char ssid[33];        // WIFI <ssid> <password>  (quotes around an SSID with spaces)
     char pass[65];
     double lat, lon;      // GOTO
+    char url[160];        // TILES <server or template>: as typed (checked), written to /tiles.url
 };
 // The USB port speaks two languages: the antenna tracker protocol (JSON events out, commands of
 // esp-tracker/firmware in: PING, STATUS, HOME <lat lon alt|DRONE|CLEAR|GPS>, MODE, AIM, SET, SAVE, FACTORY,

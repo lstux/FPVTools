@@ -1,5 +1,6 @@
 #pragma once
-class WiFiClientSecure {
+class WiFiClient {};
+class WiFiClientSecure : public WiFiClient {
 public:
     void setInsecure();
 };
