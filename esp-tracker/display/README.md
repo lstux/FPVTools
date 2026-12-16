@@ -154,6 +154,8 @@ else GPIO 15/16.
 With *Journal SD* on, each arming opens `/fpvlog/NNNN.csv` (5 lines per second, kept 10 s after disarming or losing
 the link): time, armed, mode, position, satellites, GPS and relative altitude, vertical speed, speed, heading, pitch,
 roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fields = no fresh value.
+The cockpit web app imports these files (*Flights → Import CSV…*) to replay them on its HUD and map, and its own
+recordings use the same columns.
 
 ## Console commands
 

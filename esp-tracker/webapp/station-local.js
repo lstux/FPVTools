@@ -8,6 +8,7 @@
 //    Python backend. This file rebuilds the same state snapshot as backend/esptracker/state.py.
 //  * ?sim (or ?sim=lat,lon) replaces the board with a simulated tracker and drone.
 //  * Weather straight from Open-Meteo (CORS allowed), last answer kept in localStorage.
+//  * Flight recordings and replay: flightlog.js (window.FlightLog), fed with each snapshot.
 //
 // The pure parts (LocalState, weather normalisation, command checks) are exported for the Node tests (tests/).
 (function (root) {
@@ -434,6 +435,7 @@
   let usbSerial = null;
   let wakeLock = null;
   let autoHomeDone = false;
+  let flights = null; // FlightLog.Session (flightlog.js), when loaded
 
   async function loadUsbSerial() {
     if (!usbSerial) usbSerial = await import('./vendor/esp-usb-serial/index.js');
@@ -609,6 +611,11 @@
     // GPX of the flight, made here
     const gpx = document.getElementById('btn-gpx');
     if (gpx) gpx.onclick = (e) => { e.preventDefault(); downloadGpx(); };
+    // flight recordings (Flights button, list, replay bar)
+    if (root.FlightLog && typeof indexedDB !== 'undefined') {
+      flights = new root.FlightLog.Session();
+      new root.FlightLog.FlightsUI(flights);
+    }
   }
 
   function downloadGpx() {
@@ -662,17 +669,24 @@
         sim.start();
       }
       addUi();
-      let gen = -1, idx = 0, cseq = 0;
+      let gen = -1, idx = 0, cseq = 0, replaying = false;
       setInterval(() => {
         autoHome();
         if (port) { // connected but nothing received: wrong board, or the firmware is not running
           const age = state.conn.last_rx === null ? Infinity : state.clock() - state.conn.last_rx;
           if (age > 3) setStatus('silent', 'caution'); else setStatus('USB OK', 'ok');
         }
+        const snap = state.snapshot();
+        if (flights) {
+          flights.tick(snap); // records while armed, even during a replay
+          const fr = flights.frame();
+          if (fr) { replaying = true; onMessage(fr); return; } // replay: the recording instead of the live link
+          if (replaying) { replaying = false; gen = -1; idx = 0; } // back to live: the whole live track again
+        }
         let reset, pts, items;
         [gen, idx, reset, pts] = state.trackSince(gen, idx);
         [cseq, items] = state.consoleSince(cseq);
-        onMessage({ state: state.snapshot(), track: { gen, next: idx, reset, pts }, console: items });
+        onMessage({ state: snap, track: { gen, next: idx, reset, pts }, console: items });
       }, 100);
       if (!sim) {
         state.setLink(hasNativeSerial() ? 'serial' : 'webusb', false, 'tap Connect and choose the tracker board');
