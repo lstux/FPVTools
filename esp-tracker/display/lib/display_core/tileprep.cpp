@@ -35,9 +35,57 @@ int map_visible_tiles(int z, double wx, double wy, int sx, int sy, int x, int y,
     return n;
 }
 
-void tile_url(char *out, size_t n, const TileXY &t)
+bool tile_template(const char *line, char *out, size_t n)
 {
-    snprintf(out, n, "https://tile.openstreetmap.org/%d/%ld/%ld.png", t.z, (long)t.x, (long)t.y);
+    while (*line == ' ' || *line == '\t') ++line;
+    size_t l = strcspn(line, "\r\n");
+    while (l > 0 && (line[l - 1] == ' ' || line[l - 1] == '\t')) --l;
+    if (l == 0 || (strncmp(line, "http://", 7) != 0 && strncmp(line, "https://", 8) != 0)) return false;
+    bool tmpl = false;
+    for (size_t i = 0; i + 2 < l; ++i) tmpl = tmpl || strncmp(line + i, "{z}", 3) == 0;
+    while (!tmpl && l > 0 && line[l - 1] == '/') --l;
+    int w = snprintf(out, n, "%.*s%s", (int)l, line, tmpl ? "" : "/styles/bikecopilot-{theme}/{z}/{x}/{y}.png");
+    return w > 0 && (size_t)w < n;
+}
+
+bool tile_themed(const char *tmpl) { return strstr(tmpl, "{theme}") != nullptr; }
+
+bool tile_forbidden(const char *tmpl)
+{
+    const char *h = strstr(tmpl, "://");
+    if (!h) return true;
+    h += 3;
+    size_t hl = strcspn(h, "/:?");
+    static const char *const NO[] = {"openstreetmap.org", "openstreetmap.fr", "openstreetmap.de", "osm.org"};
+    for (const char *d : NO) {
+        size_t dl = strlen(d);
+        if (hl >= dl && strncmp(h + hl - dl, d, dl) == 0 && (hl == dl || h[hl - dl - 1] == '.')) return true;
+    }
+    return false;
+}
+
+bool tile_url(char *out, size_t n, const char *tmpl, const TileXY &t, bool light)
+{
+    size_t o = 0;
+    for (const char *p = tmpl; *p;) {
+        char num[16];
+        const char *rep = nullptr;
+        if (strncmp(p, "{z}", 3) == 0) snprintf(num, sizeof(num), "%d", t.z), rep = num, p += 3;
+        else if (strncmp(p, "{x}", 3) == 0) snprintf(num, sizeof(num), "%ld", (long)t.x), rep = num, p += 3;
+        else if (strncmp(p, "{y}", 3) == 0) snprintf(num, sizeof(num), "%ld", (long)t.y), rep = num, p += 3;
+        else if (strncmp(p, "{theme}", 7) == 0) rep = light ? "light" : "dark", p += 7;
+        if (rep) {
+            size_t rl = strlen(rep);
+            if (o + rl >= n) return false;
+            memcpy(out + o, rep, rl);
+            o += rl;
+        } else {
+            if (o + 1 >= n) return false;
+            out[o++] = *p++;
+        }
+    }
+    out[o] = 0;
+    return true;
 }
 
 bool TilePrep::recentlyFailed(const TileXY &t, uint32_t now) const

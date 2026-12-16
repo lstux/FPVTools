@@ -9,6 +9,8 @@ public:
     size_t read(uint8_t *buf, size_t n);
     size_t write(const uint8_t *buf, size_t n);
     size_t print(const char *s);
+    size_t printf(const char *fmt, ...);
+    int readBytes(char *buf, size_t n);
     void flush();
     void close();
 };

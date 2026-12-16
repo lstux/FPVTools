@@ -8,7 +8,7 @@ so a bare C3 is a pocket telemetry receiver.
 
 Published by the repository's Pages workflow at **`<site>/cockpit/`** (for this repository:
 `https://lstux.github.io/FPVTools/cockpit/`). Chrome offers to install it ("Add to home screen" / "Install app"):
-it then opens full screen in landscape and works without network, apart from the map tiles never seen before and the
+it then opens full screen in landscape and works without network, apart from the map tiles and the
 weather. **Try it without hardware: `cockpit/?sim`** (or `?sim=47.47,-0.56` to fly somewhere else).
 
 > **Status:** tested in desktop Chromium with a simulated tracker, a fake Web Serial port fed with the firmware's
@@ -60,8 +60,9 @@ Not in the backend's page (the Python ground station): there the GPX of the curr
 * No goggles video from the ground station (there is none). *Display → Video → Camera on this device* can show a
   UVC capture dongle if the phone supports it (USB-C phones with a hub: one port for the board, one for the dongle).
 * Weather straight from Open-Meteo; the last forecast is kept in the browser for the field without network.
-* Map tiles: online OpenStreetMap; every tile displayed once is kept by the service worker (up to 4000) so the field
-  you looked at at home is there offline. No bulk download (OSM tile policy).
+* Map tiles: online OpenStreetMap, through the browser's normal HTTP cache only. The OSM tile policy does not allow
+  keeping tiles for offline use, so the service worker does not store them: no map without network (the
+  telemetry, the HUD and the rest still work).
 * The flight GPX (*Link → Download GPX*) is made in the browser.
 
 ## Files
@@ -70,7 +71,7 @@ Not in the backend's page (the Python ground station): there the GPX of the curr
   `app.js` the same `window.Station` object: serial / WebUSB, a JavaScript copy of the backend's state, weather and
   command checks, the simulator. `app.js`, `hud.js`, the page and the styles are the backend's, unchanged.
 * `build.sh <out>`: assembles the app (backend's page + this transport + manifest, icons, service worker, USB drivers).
-* `sw.js`: service worker (offline app, tile cache). `vendor/esp-usb-serial/`: from ESP Web Tools, Apache-2.0.
+* `sw.js`: service worker (offline app). `vendor/esp-usb-serial/`: from ESP Web Tools, Apache-2.0.
 * `flightlog.js`: flight recordings (recorder, CSV / GPX, replay, IndexedDB store, Flights box); loaded before
   `station.js`, which feeds it each snapshot and shows its replay frames instead of the live ones.
 * `tests/flightlog.test.js`: recorder (start, stop, re-arming, lost telemetry), CSV round trip and T-HMI files, GPX,

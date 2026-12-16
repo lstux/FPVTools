@@ -1,15 +1,21 @@
 // Preparation mode of the T-HMI: with Wi-Fi on, the map tiles you look at and that the card does not have are
-// fetched from tile.openstreetmap.org and written to /tiles_osm, so they are there at the field.
+// fetched from YOUR tile server and written to the card, so they are there at the field.
 //
-// Only tiles on screen are fetched, one at a time, with an identifying User-Agent: what the OpenStreetMap tile
-// usage policy allows (no area download, no prefetch). This file has the parts without hardware: which tiles
-// are on screen, in which order to fetch them, retries, URLs and paths. The firmware does HTTP, PNG and SD.
+// The server is the one line of /tiles.url on the SD card (the same file as CYD-BikeCopilot, same card):
+//   http://192.168.1.20:8080                        a CYD-BikeCopilot tileserver/ (styles bikecopilot-dark/-light)
+//   http://host/path/{theme}/{z}/{x}/{y}.png        template; {theme} -> dark or light: tiles already themed,
+//                                                   stored in /tiles_dark or /tiles_light
+//   https://host/{z}/{x}/{y}.png?key=...            template without {theme}: stored as is in /tiles_osm
+// OpenStreetMap's own servers are refused: their tile usage policy forbids keeping tiles for offline use.
+// One request at a time, identifying User-Agent. This file has the parts without hardware: which tiles are on
+// screen, in which order to fetch them, retries, URLs. The firmware does HTTP, PNG and SD.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 
-static const char TILE_PREP_DIR[] = "/tiles_osm";
-static const char TILE_PREP_UA[] = "esp-tracker-display/0.2 (+https://github.com/lstux/FPVTools; T-HMI telemetry screen)";
+static const char TILE_PREP_DIR[] = "/tiles_osm";  // tiles from a template without {theme}
+static const char TILE_URL_FILE[] = "/tiles.url";
+static const char TILE_PREP_UA[] = "esp-tracker-display/0.3 (+https://github.com/lstux/FPVTools; T-HMI telemetry screen)";
 
 struct TileXY {
     int8_t z;
@@ -21,7 +27,13 @@ static inline bool tile_eq(const TileXY &a, const TileXY &b) { return a.z == b.z
 // the same set map_compose() draws, nearest to (sx, sy) first. Returns how many were written (at most `max`).
 int map_visible_tiles(int z, double wx, double wy, int sx, int sy, int x, int y, int w, int h, TileXY *out, int max);
 
-void tile_url(char *out, size_t n, const TileXY &t);   // https://tile.openstreetmap.org/z/x/y.png
+// One line of /tiles.url -> URL template (spaces and line end removed; a bare server address gets the path of the
+// tileserver/ styles). false: empty, or not http(s)://.
+bool tile_template(const char *line, char *out, size_t n);
+bool tile_themed(const char *tmpl);     // has {theme}: the server draws the theme, store in the theme's folder
+bool tile_forbidden(const char *tmpl);  // an OpenStreetMap server (offline use not allowed)
+// URL of a tile: {z} {x} {y} and {theme} (dark / light) replaced; false when it does not fit (never truncated)
+bool tile_url(char *out, size_t n, const char *tmpl, const TileXY &t, bool light);
 
 // What to fetch next. The firmware gives it the visible tiles the card lacks after each map frame; the download
 // task asks for the next one and reports the result.

@@ -575,10 +575,23 @@ static void test_tile_prep()
     CHECK(has11);
     CHECK(map_visible_tiles(1, 10, 10, 100, 50, 0, 0, 200, 100, v, 16) == 1); // world edge: no x/y < 0
     CHECK(map_visible_tiles(15, 1e5, 1e5, 160, 117, 0, 20, 320, 194, v, 2) == 2); // capped
-    char url[80];
+    char url[240];
     TileXY t = {16, 32665, 22922};
-    tile_url(url, sizeof(url), t);
-    CHECK(strcmp(url, "https://tile.openstreetmap.org/16/32665/22922.png") == 0);
+    char tm[200];
+    CHECK(tile_template(" http://192.168.1.20:8080/\r\n", tm, sizeof(tm)));
+    CHECK(strcmp(tm, "http://192.168.1.20:8080/styles/bikecopilot-{theme}/{z}/{x}/{y}.png") == 0);
+    CHECK(tile_themed(tm) && !tile_forbidden(tm));
+    CHECK(tile_url(url, sizeof(url), tm, t, true));
+    CHECK(strcmp(url, "http://192.168.1.20:8080/styles/bikecopilot-light/16/32665/22922.png") == 0);
+    CHECK(tile_template("https://t.example.net/{z}/{x}/{y}.png?k=1", tm, sizeof(tm)) && !tile_themed(tm));
+    CHECK(tile_url(url, sizeof(url), tm, t, false));
+    CHECK(strcmp(url, "https://t.example.net/16/32665/22922.png?k=1") == 0);
+    CHECK(!tile_url(url, 16, tm, t, false));
+    CHECK(!tile_template("ftp://x/{z}/{x}/{y}", tm, sizeof(tm)) && !tile_template("  ", tm, sizeof(tm)));
+    CHECK(tile_template("https://tile.openstreetmap.org/{z}/{x}/{y}.png", tm, sizeof(tm)) && tile_forbidden(tm));
+    CHECK(tile_template("https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", tm, sizeof(tm)) &&
+          tile_forbidden(tm));
+    CHECK(tile_template("http://notopenstreetmap.org/{z}/{x}/{y}.png", tm, sizeof(tm)) && !tile_forbidden(tm));
     CHECK(strstr(TILE_PREP_UA, "esp-tracker") && strstr(TILE_PREP_UA, "github.com/lstux/FPVTools"));
 
     // queue: one at a time, nearest first, list replaced as the view moves, retries after 30 s
@@ -642,6 +655,18 @@ static void test_tile_prep()
     strcpy(l, "GOTO 95 3");
     CHECK(console_parse(l).op == CON_ERROR);
     CHECK(!route_to_tracker("WIFI x y") && !route_to_tracker("PREP ON") && !route_to_tracker("GOTO 1 2"));
+    strcpy(l, "TILES http://192.168.1.20:8080");
+    cc = console_parse(l);
+    CHECK(cc.op == CON_TILES && strcmp(cc.url, "http://192.168.1.20:8080") == 0);
+    strcpy(l, "TILES https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    CHECK(console_parse(l).op == CON_ERROR);
+    strcpy(l, "TILES pas-une-adresse");
+    CHECK(console_parse(l).op == CON_ERROR);
+    strcpy(l, "TILES");
+    CHECK(console_parse(l).op == CON_TILES_SHOW);
+    strcpy(l, "tiles clear");
+    CHECK(console_parse(l).op == CON_TILES_CLEAR);
+    CHECK(!route_to_tracker("TILES http://x"));
 
     // fallback folders: a tile only in /tiles_osm is used; forget() makes it read again
     static uint8_t bufs[2 * TILE_BYTES];
