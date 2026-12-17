@@ -118,3 +118,13 @@ test('simulator speaks the firmware protocol', () => {
   assert.strictEqual(s.trk.hsrc, 'drone');
   assert.ok(s.gps && s.att && s.rf);
 });
+
+test('firmware notice: newer firmware on the site', () => {
+  const index = { commit: 'def5678', boards: [{ env: 'esp32c3', version: '0.3.0+def5678' }, { env: 'thmi', version: '0.1.0+def5678' }] };
+  assert.strictEqual(S.firmwareNotice('0.3.0+def5678', 'ESP32-C3', index), null);  // up to date
+  assert.strictEqual(S.firmwareNotice('0.3.0+dev', 'ESP32-C3', index), null);      // local build
+  assert.deepStrictEqual(S.firmwareNotice('0.3.0+abc1234', 'ESP32-C3', index), { published: '0.3.0+def5678', thmi: false });
+  assert.deepStrictEqual(S.firmwareNotice('0.3.0', 'ESP32-C3', index), { published: '0.3.0+def5678', thmi: false }); // before FW_FULL
+  assert.deepStrictEqual(S.firmwareNotice('0.1.0+abc1234', 'ESP32-S3 (T-HMI)', index), { published: '0.1.0+def5678', thmi: true });
+  assert.strictEqual(S.firmwareNotice('0.3.0+abc', 'ESP32-C3', null), null);
+});

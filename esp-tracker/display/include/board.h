@@ -3,6 +3,16 @@
 #pragma once
 
 #define FW_VERSION "0.1.0"
+// Build: the commit, set by the CI (.github/pages/build-firmware.sh); "dev" for a local build. FW_FULL is what the
+// boards report and what the site publishes (firmware/<env>/manifest.json), to know when a newer one is out.
+#ifndef FW_BUILD
+#define FW_BUILD "dev"
+#endif
+#define FW_FULL FW_VERSION "+" FW_BUILD
+// Firmware update from the project site (Réglages → version line, console UPDATE)
+#ifndef UPDATE_URL
+#define UPDATE_URL "https://lstux.github.io/FPVTools/firmware/thmi/"
+#endif
 
 #define PIN_PWR_EN 10   // powers the screen and the SD card: must be HIGH
 #define PIN_PWR_ON 14   // keeps the board on when running from the battery (LOW = power off)

@@ -64,6 +64,9 @@ Not in the backend's page (the Python ground station): there the GPX of the curr
   keeping tiles for offline use, so the service worker does not store them: no map without network (the
   telemetry, the HUD and the rest still work).
 * The flight GPX (*Link → Download GPX*) is made in the browser.
+* Tracker firmware: the boards report `<version>+<commit>`; the app compares it with the site's
+  `firmware/index.json` and, under *Link → Firmware*, says when a newer one is published, with a link to the
+  flasher (USB; the T-HMI can also update itself from its Réglages).
 
 ## Files
 

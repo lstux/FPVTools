@@ -49,6 +49,17 @@ struct PrepView {
     int queued = 0;
 };
 
+// Firmware update panel (Réglages → version line): filled by the firmware
+struct FwView {
+    bool open = false;          // panel shown instead of the settings
+    const char *line1 = "";     // "Publiée : 0.1.0+abc1234", "Connexion à MaBox…"
+    const char *line2 = "";     // "Nouvelle version disponible", error...
+    bool warn = false;          // line2 in amber
+    bool busy = false;          // Wi-Fi / download in progress: buttons off
+    bool canInstall = false;    // a different version is published
+    int pct = -1;               // download progress, -1: none
+};
+
 struct UiState {
     // given by the firmware
     Settings *settings = nullptr;
@@ -64,6 +75,7 @@ struct UiState {
     const char *version = "";
     TrackerView trk;
     PrepView prep;
+    FwView fw;
 
     // owned by the UI
     uint8_t page = PG_HUD;
@@ -99,6 +111,9 @@ struct UiAction {
     bool resetStats = false;
     bool servoOut = false;      // settings->servo_out changed: re-initialise the servo outputs
     bool prep = false;          // toggle the preparation mode
+    bool fwCheck = false;       // update panel: read the published version (panel just opened, or "Vérifier")
+    bool fwInstall = false;     // update panel: install it
+    bool fwClose = false;       // update panel closed
     char cmd[32] = "";          // tracker command to run (same as typed on the USB port), e.g. "HOME DRONE"
 };
 

@@ -21,3 +21,8 @@ public:
     virtual int peek() = 0;
     virtual void flush() = 0;
 };
+class String {
+public:
+    const char *c_str() const;
+    unsigned length() const;
+};
