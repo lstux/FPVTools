@@ -54,7 +54,9 @@ if src and os.path.isdir(src):
         meta = json.load(open(mp))
         dst = os.path.join(out, env)
         os.makedirs(dst, exist_ok=True)
-        for f in ("factory.bin", "firmware.bin"):
+        # morceaux séparés (ils gardent les réglages de la carte) ; sinon, ancienne forme : l'image complète
+        parts = meta.get("parts") or [{"path": "factory.bin", "offset": 0}]
+        for f in set(["factory.bin", "firmware.bin"] + [p["path"] for p in parts]):
             shutil.copy(os.path.join(d, f), os.path.join(dst, f))
         version = meta["version"] if "+" in meta["version"] else "%s+%s" % (meta["version"], short)
         app = open(os.path.join(dst, "firmware.bin"), "rb").read()
@@ -64,7 +66,9 @@ if src and os.path.isdir(src):
             # mise à jour par la carte elle-même (T-HMI : Réglages, console UPDATE) ; ESP Web Tools l'ignore
             "ota": {"path": "firmware.bin", "md5": hashlib.md5(app).hexdigest(), "size": len(app)},
             "new_install_prompt_erase": True,
-            "builds": [{"chipFamily": meta["family"], "parts": [{"path": "factory.bin", "offset": 0}]}],
+            # chaque morceau à son adresse : la NVS (0x9000-0xDFFF : UID, Wi-Fi, calibration) n'est pas écrite ;
+            # le flasher propose quand même « Effacer » pour repartir de zéro
+            "builds": [{"chipFamily": meta["family"], "parts": parts}],
         }
         json.dump(manifest, open(os.path.join(dst, "manifest.json"), "w"), indent=2)
         boards.append({"env": env, "chip": meta["chip"], "family": meta["family"], "version": version,
