@@ -75,7 +75,9 @@ tile server.
    joins the Wi-Fi and opens the map with a cyan *PRÉPARATION* badge.
 4. Drag the map to your flying field and change the zoom (`GOTO <lat> <lon>` in the console jumps there). Every
    tile shown that the card lacks is downloaded, converted on the board and stored, already in the map's theme with
-   the `tileserver/` styles; the banner counts the tiles kept and the ones waiting. Look at the field at each zoom
+   the `tileserver/` styles; the banner counts the tiles kept and the ones waiting. When tiles fail, a second line
+   gives the reason of the last failure (`HTTP 401`, `réseau : connection refused`, `pas une image PNG`…), also
+   written on the console with the tile's address: open that address in a browser to see what the server answers. Look at the field at each zoom
    you will fly with.
 5. **Préparer** again (or `PREP OFF`): Wi-Fi off, ESP-NOW back.
 

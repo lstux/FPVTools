@@ -47,6 +47,7 @@ struct PrepView {
     const char *state = "";     // "connexion à MaBox…", "connecté", "OSM refuse (HTTP 429)"...
     uint32_t fetched = 0, failed = 0;
     int queued = 0;
+    const char *lastErr = "";   // why the last tile failed ("HTTP 401", "réseau : connection refused"...)
 };
 
 // Firmware update panel (Réglages → version line): filled by the firmware

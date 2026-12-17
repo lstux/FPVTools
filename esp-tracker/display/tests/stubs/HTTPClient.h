@@ -8,6 +8,7 @@ public:
     void setFollowRedirects(followRedirects_t f);
     int getSize();
     String getString();
+    static String errorToString(int error);
     WiFiClient *getStreamPtr();
     void setReuse(bool r);
     void setUserAgent(const char *ua);

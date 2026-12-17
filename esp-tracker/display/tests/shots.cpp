@@ -194,6 +194,11 @@ int main(int argc, char **argv)
     u.page = PG_MAP;
     ui_draw(cv, u);
     save("06c-map-prep");
+    u.prep.fetched = 0;
+    u.prep.failed = 3;
+    u.prep.lastErr = "HTTP 401";
+    ui_draw(cv, u);
+    save("06f-map-prep-error");
     u.prep = PrepView();
 
     // low battery + weak link alerts, HUD steeply banked
