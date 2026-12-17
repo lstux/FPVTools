@@ -879,8 +879,41 @@ static void pageTracker(Canvas &cv, UiState &u)
 
 static const int SET_ROW_H = 34, SET_Y0 = CONTENT_Y + 4;
 
+static const int FW_BTN_Y = CONTENT_Y + CONTENT_H - 36;
+
+static void pageFirmware(Canvas &cv, UiState &u)
+{
+    const FwView &f = u.fw;
+    cv.fillRect(0, CONTENT_Y, SCR_W, CONTENT_H, C::BG);
+    int y = CONTENT_Y + 24;
+    cv.text(FONT_BODY, 8, y, "Mise à jour du firmware", C::TXT);
+    y += 26;
+    char b[64];
+    snprintf(b, sizeof(b), "Installée : %s", u.version);
+    cv.text(FONT_SMALL, 8, y, b, C::SEC);
+    y += 20;
+    cv.text(FONT_SMALL, 8, y, f.line1, C::TXT);
+    y += 20;
+    cv.text(FONT_SMALL, 8, y, f.line2, f.warn ? C::AMBER : C::CYAN);
+    y += 16;
+    if (f.pct >= 0) {
+        cv.fillRoundRect(8, y, SCR_W - 16, 10, 3, C::BTN);
+        cv.fillRoundRect(8, y, (SCR_W - 16) * (f.pct > 100 ? 100 : f.pct) / 100, 10, 3, C::CYAN);
+    } else {
+        cv.text(FONT_SMALL, 8, y + 10, "Par le Wi-Fi enregistré (console WIFI).", C::SEC);
+        cv.text(FONT_SMALL, 8, y + 26, "Pas de télémétrie pendant la mise à jour.", C::SEC);
+    }
+    button(cv, 6, FW_BTN_Y, 98, 30, "Vérifier");
+    button(cv, 110, FW_BTN_Y, 98, 30, "Installer", f.canInstall && !f.busy);
+    button(cv, 216, FW_BTN_Y, 98, 30, "Fermer");
+}
+
 static void pageSetup(Canvas &cv, UiState &u)
 {
+    if (u.fw.open) {
+        pageFirmware(cv, u);
+        return;
+    }
     Settings &s = *u.settings;
     const Telemetry &t = *u.telem;
     cv.fillRect(0, CONTENT_Y, SCR_W, CONTENT_H, C::BG);
@@ -926,10 +959,17 @@ static void pageSetup(Canvas &cv, UiState &u)
                  u.logging ? u.logName : "");
     cv.text(FONT_SMALL, 8, y, b, u.sdOk ? C::SEC : C::AMBER);
     y += 15;
-    int k = snprintf(b, sizeof(b), "Version %s", u.version);
-    if (u.boardVolts > 0.5f) k += snprintf(b + k, sizeof(b) - k, "   batterie écran %.2f V", u.boardVolts);
-    if (t.cells) snprintf(b + k, sizeof(b) - k, "   %uS", t.cells);
+    // version, board battery, cells; "Mise à jour" on the right (the info lines open the update panel)
+    static const char MAJ[] = "Mise à jour";
+    int room = SCR_W - 16 - Canvas::textWidth(FONT_SMALL, MAJ) - 10;
+    for (int detail = 2; detail >= 0; --detail) {
+        int k = snprintf(b, sizeof(b), "Version %s", u.version);
+        if (detail >= 1 && u.boardVolts > 0.5f) k += snprintf(b + k, sizeof(b) - k, "  écran %.2f V", u.boardVolts);
+        if (detail >= 2 && t.cells) snprintf(b + k, sizeof(b) - k, "  %uS", t.cells);
+        if (Canvas::textWidth(FONT_SMALL, b) <= room) break;
+    }
     cv.text(FONT_SMALL, 8, y, b, C::SEC);
+    cv.text(FONT_SMALL, SCR_W - 8, y, MAJ, C::CYAN, AL_RIGHT);
 }
 
 // ---- screen ---------------------------------------------------------------------------------------------------
@@ -1085,9 +1125,26 @@ UiAction ui_touch(UiState &u, TouchPhase ph, int x, int y)
         }
         return a;
     }
+    if (u.page == PG_SETUP && u.fw.open) {
+        if (y < FW_BTN_Y - 4) return a;
+        if (x < 107) {
+            if (!u.fw.busy) a.fwCheck = true;
+        } else if (x < 212) {
+            if (u.fw.canInstall && !u.fw.busy) a.fwInstall = true;
+        } else if (!u.fw.busy) {
+            u.fw.open = false;
+            a.fwClose = true;
+        }
+        return a;
+    }
     if (u.page == PG_SETUP) {
         int row = (y - SET_Y0) / SET_ROW_H;
         if (y < SET_Y0) return a;
+        if (row >= 4) { // the info lines: firmware update
+            u.fw.open = true;
+            a.fwCheck = true;
+            return a;
+        }
         if (row == 0) {
             uint8_t th = x >= 232 ? (uint8_t)THEME_LIGHT : (x >= 148 ? (uint8_t)THEME_DARK : s.theme);
             if (th != s.theme) {

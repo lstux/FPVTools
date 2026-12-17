@@ -107,6 +107,7 @@ const char CONSOLE_HELP[] =
     "  WIFI <ssid> <mdp> Wi-Fi du mode preparation (\"ssid avec espaces\" entre guillemets) ; WIFI : voir ; WIFI CLEAR\n"
     "  PREP ON|OFF       mode preparation : Wi-Fi, les tuiles regardees sur la carte sont gardees sur la SD\n"
     "  GOTO <lat> <lon>  centre la carte (pour preparer un terrain)\n"
+    "  UPDATE            version publiee du firmware (Wi-Fi enregistre) ; UPDATE INSTALL : l'installer\n"
     "  TILES <adresse>   serveur de tuiles du mode preparation (ex. http://192.168.1.20:8080), ecrit dans\n"
     "                    /tiles.url sur la SD ; TILES : voir ; TILES CLEAR\n"
     "  HOME              point de depart = position actuelle du drone\n"
@@ -250,6 +251,11 @@ ConsoleCmd console_parse(char *line)
             return err("GOTO : <latitude> <longitude> en degres decimaux");
         c.op = CON_GOTO;
         return c;
+    }
+    if (ieq(p, "UPDATE")) {
+        if (!*arg) { c.op = CON_UPDATE; return c; }
+        if (ieq(arg, "INSTALL")) { c.op = CON_UPDATE_INSTALL; return c; }
+        return err("UPDATE ou UPDATE INSTALL");
     }
     if (ieq(p, "TILES")) {
         if (!*arg) { c.op = CON_TILES_SHOW; return c; }

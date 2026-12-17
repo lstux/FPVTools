@@ -7,6 +7,7 @@
 #include "app.h"
 #include "canvas.h"
 #include "frames.h"
+#include "fwmanifest.h"
 #include "md5.h"
 #include "telem.h"
 #include "tilemap.h"
@@ -471,6 +472,26 @@ static void test_ui_touch()
     ui_touch(u, TP_DOWN, 50, 140);
     a = ui_touch(u, TP_UP, 50, 140);
     CHECK(a.setHome);
+    // the info lines open the firmware update panel (and check at once)
+    ui_touch(u, TP_DOWN, 200, 200);
+    a = ui_touch(u, TP_UP, 200, 200);
+    CHECK(u.fw.open && a.fwCheck);
+    ui_touch(u, TP_DOWN, 160, 200);
+    a = ui_touch(u, TP_UP, 160, 200);
+    CHECK(!a.fwInstall); // nothing to install yet
+    u.fw.canInstall = true;
+    ui_touch(u, TP_DOWN, 160, 200);
+    a = ui_touch(u, TP_UP, 160, 200);
+    CHECK(a.fwInstall);
+    u.fw.busy = true;
+    ui_touch(u, TP_DOWN, 260, 200);
+    a = ui_touch(u, TP_UP, 260, 200);
+    CHECK(u.fw.open && !a.fwClose); // not while busy
+    u.fw.busy = false;
+    ui_touch(u, TP_DOWN, 260, 200);
+    a = ui_touch(u, TP_UP, 260, 200);
+    CHECK(!u.fw.open && a.fwClose);
+    u.fw = FwView();
     ui_next_page(u, 1);
     CHECK(u.page == PG_HUD);
     ui_next_page(u, -1);
@@ -684,6 +705,28 @@ static void test_tile_prep()
     CHECK(reads == 6);
 }
 
+static void test_fw_manifest()
+{
+    FwManifest m;
+    const char *j = "{\n  \"name\": \"esp-tracker display (thmi)\",\n  \"version\": \"0.1.0+abc1234\",\n"
+                    "  \"ota\": {\"path\": \"firmware.bin\", \"md5\": \"0123456789abcdef0123456789abcdef\", \"size\": 1234567},\n"
+                    "  \"builds\": [{\"chipFamily\": \"ESP32-S3\", \"parts\": [{\"path\": \"factory.bin\", \"offset\": 0}]}]\n}";
+    CHECK(fw_parse_manifest(j, &m));
+    CHECK(strcmp(m.version, "0.1.0+abc1234") == 0);
+    CHECK(strcmp(m.md5, "0123456789abcdef0123456789abcdef") == 0 && m.size == 1234567);
+    CHECK(fw_parse_manifest("{\"version\":\"1\"}", &m) && m.size == 0 && !m.md5[0]); // no ota part: still a version
+    CHECK(!fw_parse_manifest("{\"name\":\"x\"}", &m));
+    CHECK(!fw_parse_manifest("", &m));
+    char l[32];
+    strcpy(l, "UPDATE");
+    CHECK(console_parse(l).op == CON_UPDATE);
+    strcpy(l, "update install");
+    CHECK(console_parse(l).op == CON_UPDATE_INSTALL);
+    strcpy(l, "UPDATE now");
+    CHECK(console_parse(l).op == CON_ERROR);
+    CHECK(!route_to_tracker("UPDATE"));
+}
+
 int main()
 {
     test_armed();
@@ -698,6 +741,7 @@ int main()
     test_ui_touch();
     test_tracker_routing();
     test_tile_prep();
+    test_fw_manifest();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

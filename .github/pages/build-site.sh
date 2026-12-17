@@ -41,7 +41,7 @@ fi
 # Firmwares, manifestes et index
 mkdir -p "${OUT}/firmware"
 python3 - "${OUT}/firmware" "${FWDIR}" "${SHORT}" <<'PY'
-import json, os, shutil, sys, datetime
+import hashlib, json, os, shutil, sys, datetime
 out, src, short = sys.argv[1:4]
 boards = []
 if src and os.path.isdir(src):
@@ -56,10 +56,13 @@ if src and os.path.isdir(src):
         os.makedirs(dst, exist_ok=True)
         for f in ("factory.bin", "firmware.bin"):
             shutil.copy(os.path.join(d, f), os.path.join(dst, f))
-        version = "%s+%s" % (meta["version"], short)
+        version = meta["version"] if "+" in meta["version"] else "%s+%s" % (meta["version"], short)
+        app = open(os.path.join(dst, "firmware.bin"), "rb").read()
         manifest = {
             "name": ("esp-tracker display (%s)" if env == "thmi" else "esp-tracker (%s)") % env,
             "version": version,
+            # mise à jour par la carte elle-même (T-HMI : Réglages, console UPDATE) ; ESP Web Tools l'ignore
+            "ota": {"path": "firmware.bin", "md5": hashlib.md5(app).hexdigest(), "size": len(app)},
             "new_install_prompt_erase": True,
             "builds": [{"chipFamily": meta["family"], "parts": [{"path": "factory.bin", "offset": 0}]}],
         }

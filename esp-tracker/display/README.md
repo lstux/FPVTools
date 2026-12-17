@@ -14,8 +14,8 @@ a micro-SD card.
 | ![HUD](docs/01-hud.png) | ![Map](docs/02-map.png) | ![Data](docs/04-data.png) |
 | **Link** | **Settings** | **Link lost: last position** |
 | ![Link](docs/05-link.png) | ![Settings](docs/06-setup.png) | ![Lost](docs/08-map-lost.png) |
-| **Tracker** | **Preparation (Wi-Fi tiles)** | |
-| ![Tracker](docs/06b-tracker.png) | ![Preparation](docs/06c-map-prep.png) | |
+| **Tracker** | **Preparation (Wi-Fi tiles)** | **Firmware update** |
+| ![Tracker](docs/06b-tracker.png) | ![Preparation](docs/06c-map-prep.png) | ![Update](docs/06d-update.png) |
 
 (The map tiles in these pictures are made up by the tests; on the board they come from your SD card.)
 
@@ -88,6 +88,20 @@ One request at a time, an identifying User-Agent, a tile is kept once stored. If
   GitHub Actions), board "Écran LilyGO T-HMI". Chrome, Edge or Opera.
 * **Or build it:** `cd esp-tracker/display && pio run -e thmi -t upload`. If the board is not seen, hold BOOT,
   press RST, release BOOT, try again, then press RST after flashing.
+
+### Updates from the board itself
+
+Once flashed, the T-HMI updates over Wi-Fi from the same site: **Réglages → the info lines at the bottom
+(*Mise à jour*)**, or `UPDATE` / `UPDATE INSTALL` in the console.
+
+* It uses the saved network (`WIFI <ssid> <password>`): ESP-NOW stops meanwhile (same radio), and comes back when
+  the panel is closed.
+* *Vérifier* reads `firmware/thmi/manifest.json` on the site: the published version is `<version>+<commit>`, the
+  same form as the one shown in Réglages (`+dev` for a local build). *Installer* downloads `firmware.bin` over
+  HTTPS (GitHub's certificate authorities are in `include/rootcas.h`), checks its size and md5, writes it to the
+  other app partition and restarts, with a progress bar.
+* Roll back: the new firmware is kept after one minute of running; if it crashes before, the board starts the
+  previous one again and says so.
 
 ## First start
 
@@ -171,7 +185,7 @@ roll, battery (V, A, mAh), RSSI 1/2, LQ, SNR, TX power, distance home. Empty fie
 `HELP`, `STAT`, `BIND <phrase>`, `UID <hex>`, `UNBIND`, `THEME DARK|LIGHT`, `BRIGHT 1-16`, `LOG ON|OFF`,
 `CELLS 0-14` (battery cells, 0 = guess from the first voltage), `PAGE 0-5`, `CAL`, `HOME`, `LAST`, `RESET`, `REBOOT`,
 `SERVO AUTO|GPIO|PCA|OFF`, `WIFI <ssid> <password>`, `WIFI`, `WIFI CLEAR`, `TILES <server>`, `TILES`, `TILES CLEAR`,
-`PREP ON|OFF`, `GOTO <lat> <lon>`,
+`PREP ON|OFF`, `GOTO <lat> <lon>`, `UPDATE`, `UPDATE INSTALL`,
 plus the tracker commands above.
 
 ## How it is made
@@ -206,3 +220,4 @@ which runs on this board. Still to check:
 * Side button (GPIO 21, not used by HomePlanner): if the page changes on its own, flip `PIN_BTN_OK`'s active level.
 * Battery voltage divider (×2), SD card speed on big tile areas.
 * Preparation mode: Wi-Fi + HTTPS from the board (TLS memory next to the 3 MB tile cache), tile download speed.
+* Firmware update: the whole cycle on the board (download, md5, restart, validation after a minute, roll back).

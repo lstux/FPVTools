@@ -28,6 +28,7 @@
 #include "msp.h"
 #include "telem.h"
 #include "tilemap.h"
+#include "fwupdate.h"
 #include "prep_wifi.h"
 #include "tileprep.h"
 #include "tracker_node.h"
@@ -483,7 +484,7 @@ static size_t lineLen = 0;
 
 static void printStat(uint32_t now)
 {
-    Serial.printf("version %s  uid %s  espnow %s  paquets %lu (%u/s)  trames %lu  perdus %lu\n", FW_VERSION,
+    Serial.printf("version %s  uid %s  espnow %s  paquets %lu (%u/s)  trames %lu  perdus %lu\n", FW_FULL,
                   settings.has_uid ? "oui" : "non", ui.espnowOn ? "actif" : "arret", (unsigned long)telem.packets,
                   telem.rxRate, (unsigned long)telem.frames, (unsigned long)dropped);
     Serial.printf("sd %s  tuiles %s (%lu lues, %lu absentes)  trace %d pts  journal %s\n", ui.sdOk ? "ok" : "absente",
@@ -493,6 +494,10 @@ static void printStat(uint32_t now)
                   telem.fresh(telem.t_gps, now) ? "ok" : "-", telem.gps.sats, telem.altRel, telem.hasHome ? "oui" : "non",
                   telem.distHome, telem.alerts(now));
 }
+
+static void fwCheckNow();
+static void fwInstallNow();
+static void fwRelease();
 
 static void runCommand(char *line, uint32_t now)
 {
@@ -595,6 +600,15 @@ static void runCommand(char *line, uint32_t now)
     case CON_PREP:
         if (c.value) prepStart(); else prepStop();
         break;
+    case CON_UPDATE:
+        fwCheckNow();
+        if (!ui.fw.open) fwRelease();
+        break;
+    case CON_UPDATE_INSTALL:
+        fwCheckNow();
+        if (ui.fw.canInstall) fwInstallNow();
+        if (!ui.fw.open) fwRelease();
+        break;
     case CON_TILES: {
         File f = ui.sdOk ? SD_MMC.open(TILE_URL_FILE, FILE_WRITE) : File();
         if (!f) {
@@ -667,8 +681,111 @@ static bool touchDown = false;
 static uint32_t lastTouchMs = 0;
 static int lastX = 0, lastY = 0;
 
+// ---- firmware update (Réglages → version line, console UPDATE) ----------------------------------------------
+
+static bool fwWifiMine = false; // Wi-Fi turned on for the update (not by the preparation mode)
+static char fwL1[64] = "", fwL2[64] = "";
+
+static void drawNow()
+{
+    Canvas cv(fb, SCR_W, SCR_H);
+    ui.now = millis();
+    ui_draw(cv, ui);
+    push();
+}
+
+static void fwShow(const char *l1, const char *l2, bool warn, bool busy)
+{
+    snprintf(fwL1, sizeof(fwL1), "%s", l1);
+    snprintf(fwL2, sizeof(fwL2), "%s", l2);
+    ui.fw.line1 = fwL1;
+    ui.fw.line2 = fwL2;
+    ui.fw.warn = warn;
+    ui.fw.busy = busy;
+    if (ui.fw.open) drawNow();
+}
+
+// Wi-Fi for the update: the preparation mode's, or the saved network (ESP-NOW stops: same radio)
+static bool fwWifi()
+{
+    if (WiFi.status() == WL_CONNECTED) return true;
+    char ssid[33] = "", pass[65] = "";
+    prefs.getString("wssid", ssid, sizeof(ssid));
+    prefs.getString("wpass", pass, sizeof(pass));
+    if (!ssid[0]) {
+        fwShow("Pas de Wi-Fi enregistré", "Console : WIFI <ssid> <mot de passe>", true, false);
+        Serial.println("pas de Wi-Fi enregistre : WIFI <ssid> <mot de passe>");
+        return false;
+    }
+    char b[64];
+    snprintf(b, sizeof(b), "Connexion à %s…", ssid);
+    fwShow(b, "", false, true);
+    if (ui.espnowOn) esp_now_deinit();
+    ui.espnowOn = false;
+    fwWifiMine = true;
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(ssid, pass);
+    memset(pass, 0, sizeof(pass));
+    for (int i = 0; i < 150 && WiFi.status() != WL_CONNECTED; ++i) delay(100);
+    if (WiFi.status() == WL_CONNECTED) return true;
+    snprintf(b, sizeof(b), "Wi-Fi %s introuvable", ssid);
+    fwShow(b, "Vérifie le réseau (console WIFI)", true, false);
+    Serial.println(b);
+    return false;
+}
+
+// Panel closed (or console command done): Wi-Fi off, ESP-NOW back, unless the preparation mode uses it
+static void fwRelease()
+{
+    if (!fwWifiMine) return;
+    fwWifiMine = false;
+    if (prep_active()) return;
+    WiFi.disconnect(true);
+    ui.espnowOn = settings.has_uid && startEspNow();
+}
+
+static void fwCheckNow()
+{
+    ui.fw.canInstall = false;
+    ui.fw.pct = -1;
+    if (!fwWifi()) return;
+    fwShow("Lecture du site…", "", false, true);
+    if (!fw_check()) {
+        fwShow("Vérification impossible", fw_info.err, true, false);
+        Serial.printf("mise a jour : %s\n", fw_info.err);
+        return;
+    }
+    char b[64];
+    snprintf(b, sizeof(b), "Publiée : %s", fw_info.latest);
+    ui.fw.canInstall = fw_info.differs;
+    fwShow(b, fw_info.differs ? "Nouvelle version : Installer" : "Déjà à jour", false, false);
+    Serial.printf("%s : %s\n", b, fw_info.differs ? "UPDATE INSTALL pour l'installer" : "deja a jour");
+}
+
+static void fwProgress(int pct)
+{
+    ui.fw.pct = pct;
+    char b[64];
+    snprintf(b, sizeof(b), "Téléchargement et écriture : %d %%", pct);
+    fwShow(b, "Ne pas débrancher", false, true);
+    if (pct % 10 == 0) Serial.printf("mise a jour : %d %%\n", pct);
+}
+
+static void fwInstallNow()
+{
+    if (!fwWifi()) return;
+    fwShow("Téléchargement…", "Ne pas débrancher", false, true);
+    fw_install(fwProgress); // restarts the board when it works
+    ui.fw.pct = -1;
+    fwShow("Échec : le firmware actuel reste en place", fw_info.err, true, false);
+    Serial.printf("mise a jour : echec, %s\n", fw_info.err);
+}
+
 static void applyAction(const UiAction &a)
 {
+    if (a.fwCheck) fwCheckNow();
+    if (a.fwInstall) fwInstallNow();
+    if (a.fwClose) fwRelease();
     if (a.brightness) setBrightness(settings.bright);
     if (a.theme) chooseTileDir();
     if (a.log && !settings.log) logStop();
@@ -751,7 +868,7 @@ static int pollButton(Button &b, uint32_t now, uint32_t longMs)
 static void powerOff()
 {
     Canvas cv(fb, SCR_W, SCR_H);
-    ui_draw_splash(cv, FW_VERSION, "Arrêt", "(sur USB, l'écran reste allumé)");
+    ui_draw_splash(cv, FW_FULL, "Arrêt", "(sur USB, l'écran reste allumé)");
     push();
     logStop();
     saveLastPosition(millis(), true);
@@ -803,7 +920,7 @@ void setup()
                                            SCR_W, SCR_H);
     setBrightness(settings.bright);
     Canvas cv(fb, SCR_W, SCR_H);
-    ui_draw_splash(cv, FW_VERSION, "Démarrage…", nullptr);
+    ui_draw_splash(cv, FW_FULL, "Démarrage…", nullptr);
     push();
 
     touchSPI.begin(PIN_TOUCH_SCLK, PIN_TOUCH_MISO, PIN_TOUCH_MOSI, PIN_TOUCH_CS);
@@ -816,6 +933,8 @@ void setup()
     loadRoute();
     prep_setup(&tiles);
 
+    fw_begin();
+    if (fw_info.rolledBack[0]) ui_toast(ui, "Mise à jour annulée : version précédente", 5000);
     rxQueue = xQueueCreate(16, sizeof(NowPkt));
     ui.espnowOn = settings.has_uid && startEspNow();
     node.begin(settings.servo_out, settings.uid, settings.has_uid, ui.espnowOn, millis());
@@ -824,16 +943,16 @@ void setup()
     ui.telem = &telem;
     ui.tiles = &tiles;
     ui.route = &route;
-    ui.version = FW_VERSION;
+    ui.version = FW_FULL;
     ui.page = settings.page;
 
     char l1[80], l2[64];
     snprintf(l1, sizeof(l1), "%s · SD %s · trace %d pts", settings.has_uid ? "UID ok" : "pas d'UID",
              ui.sdOk ? "ok" : "absente", route.count());
     snprintf(l2, sizeof(l2), "%s", settings.has_uid ? "" : "Console USB : BIND <phrase de liaison>");
-    ui_draw_splash(cv, FW_VERSION, l1, l2);
+    ui_draw_splash(cv, FW_FULL, l1, l2);
     push();
-    Serial.printf("esp-tracker display %s  (HELP pour les commandes)\n", FW_VERSION);
+    Serial.printf("esp-tracker display %s  (HELP pour les commandes)\n", FW_FULL);
     delay(1200);
 }
 
@@ -859,6 +978,7 @@ void loop()
     node.poll(now);
     syncHome();
     logPoll(now);
+    fw_tick(now);
     saveLastPosition(now, !telem.fresh(telem.t_gps, now)); // also right away when the GPS stops
 
     // board battery, every 2 s (0 on USB: the reading is then the charger's ~4.2-5 V)
