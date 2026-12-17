@@ -22,7 +22,9 @@ case "${ENV}" in
   *) echo "Environnement inconnu : ${ENV}" >&2; exit 2 ;;
 esac
 
-[ "${SKIP_PIO:-0}" = "1" ] || (cd "${FW}" && pio run -e "${ENV}")
+# version de compilation : le commit (comme le site, build-site.sh), pour que la carte sache si une plus récente existe
+SHORT="$(printf '%s' "${GITHUB_SHA:-$(git -C "${ROOT}" rev-parse HEAD 2>/dev/null || echo dev)}" | cut -c1-7)"
+[ "${SKIP_PIO:-0}" = "1" ] || (cd "${FW}" && PLATFORMIO_BUILD_FLAGS="-DFW_BUILD=\\\"${SHORT}\\\"" pio run -e "${ENV}")
 
 B="${FW}/.pio/build/${ENV}"
 PIO_HOME="${PIO_HOME:-${HOME}/.platformio}"
@@ -38,7 +40,7 @@ if [ -n "${ESPTOOL:-}" ]; then set -- ${ESPTOOL}; else set -- python3 "${PIO_HOM
   "${BOOT}" "${B}/bootloader.bin" 0x8000 "${B}/partitions.bin" 0xe000 "${BOOTAPP}" 0x10000 "${B}/firmware.bin"
 cp "${B}/firmware.bin" "${OUT}/firmware.bin"
 
-VERSION="$(sed -n 's/^#define FW_VERSION "\(.*\)"/\1/p' "${FW}/include/board.h")"
+VERSION="$(sed -n 's/^#define FW_VERSION "\(.*\)"/\1/p' "${FW}/include/board.h")+${SHORT}"
 SIZE="$(wc -c < "${OUT}/factory.bin" | tr -d ' ')"
 SHA="$(sha256sum "${OUT}/factory.bin" | cut -d' ' -f1)"
 printf '{"env":"%s","chip":"%s","family":"%s","version":"%s","size":%s,"sha256":"%s"}\n' \

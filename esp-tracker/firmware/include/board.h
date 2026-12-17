@@ -2,6 +2,12 @@
 #pragma once
 
 #define FW_VERSION "0.3.0"
+// Build: the commit, set by the CI (.github/pages/build-firmware.sh); "dev" for a local build. FW_FULL is what the
+// boards report and what the site publishes (firmware/<env>/manifest.json), to know when a newer one is out.
+#ifndef FW_BUILD
+#define FW_BUILD "dev"
+#endif
+#define FW_FULL FW_VERSION "+" FW_BUILD
 
 #ifndef PIN_PAN
 #error "PIN_PAN is not defined: set it in platformio.ini (build_flags = -DPIN_PAN=<gpio>)"

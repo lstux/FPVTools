@@ -67,7 +67,7 @@ void Display::begin()
     tft.setTextSize(1);
     tft.setTextColor(color565(SC_WHITE), BG);
     tft.setCursor(4, 56);
-    tft.print("esp-tracker " FW_VERSION);
+    tft.print("esp-tracker " FW_FULL);
 
     const int pins[3] = {PIN_BTN1, PIN_BTN2, PIN_BTN3};
     for (int i = 0; i < 3; ++i) {

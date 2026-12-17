@@ -420,7 +420,7 @@ static void pollCompass(uint32_t now)
 
 static void sendStatus(uint32_t now)
 {
-    emit(json_hello(outBuf, sizeof(outBuf), FW_VERSION, ESP.getChipModel(), tracker.cfg, espnowOn));
+    emit(json_hello(outBuf, sizeof(outBuf), FW_FULL, ESP.getChipModel(), tracker.cfg, espnowOn));
     emit(json_config(outBuf, sizeof(outBuf), tracker.cfg));
     emit(json_tracker(outBuf, sizeof(outBuf), now, tracker));
     emit(json_stats(outBuf, sizeof(outBuf), now, counters));
@@ -718,7 +718,7 @@ void loop()
     }
     if (now - lastHelloMs >= HELLO_REPORT_MS) {
         lastHelloMs = now;
-        emit(json_hello(outBuf, sizeof(outBuf), FW_VERSION, ESP.getChipModel(), tracker.cfg, espnowOn));
+        emit(json_hello(outBuf, sizeof(outBuf), FW_FULL, ESP.getChipModel(), tracker.cfg, espnowOn));
     }
 
 #if HAS_TFT

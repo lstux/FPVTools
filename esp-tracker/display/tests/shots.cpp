@@ -92,7 +92,7 @@ int main(int argc, char **argv)
     u.logging = true;
     snprintf(u.logName, sizeof(u.logName), "/fpvlog/0012.csv");
     u.boardVolts = 3.95f;
-    u.version = "0.1.0";
+    u.version = "0.1.0+9be31d7";
 
     ui_draw_splash(cv, "0.1.0", "UID 3a519c07e244 · SD ok · 182 tuiles", nullptr);
     save("00-splash");
@@ -170,6 +170,20 @@ int main(int argc, char **argv)
     ui_draw(cv, u);
     save("06-setup");
     u.toast[0] = 0;
+    // firmware update panel
+    u.fw.open = true;
+    u.fw.line1 = "Publiée : 0.1.0+4f2a9c1";
+    u.fw.line2 = "Nouvelle version : Installer";
+    u.fw.canInstall = true;
+    ui_draw(cv, u);
+    save("06d-update");
+    u.fw.line1 = "Téléchargement et écriture : 62 %";
+    u.fw.line2 = "Ne pas débrancher";
+    u.fw.busy = true;
+    u.fw.pct = 62;
+    ui_draw(cv, u);
+    save("06e-update-progress");
+    u.fw = FwView();
 
     // preparation mode: map with the Wi-Fi banner
     u.prep.on = true;

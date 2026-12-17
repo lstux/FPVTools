@@ -415,7 +415,20 @@
     }
   }
 
-  const exported = { LocalState, isArmed, validateCommand, displayCommand, normaliseWeather, weatherUrl, LocalWeather, Simulator, LineSplitter, distanceM, bearingDeg };
+  // ---------------------------------------------------------------------------------------------- firmware updates
+  // The site publishes firmware/index.json (.github/pages/build-site.sh): the commit of the firmwares on the site.
+  // The boards report "<version>+<commit>" (FW_FULL); an older commit, or no commit at all (firmware from before
+  // this), means a newer firmware is out. Local builds ("+dev") are left alone.
+  function firmwareNotice(fw, chip, index) {
+    if (typeof fw !== 'string' || !fw || !index || typeof index.commit !== 'string' || !index.commit) return null;
+    const build = fw.includes('+') ? fw.split('+').pop() : '';
+    if (build === 'dev' || build === index.commit) return null;
+    const thmi = /T-HMI/i.test(String(chip || ''));
+    const pub = (index.boards || []).find((b) => (thmi ? b.env === 'thmi' : b.env !== 'thmi'));
+    return { published: pub ? pub.version : index.commit, thmi };
+  }
+
+  const exported = { firmwareNotice, LocalState, isArmed, validateCommand, displayCommand, normaliseWeather, weatherUrl, LocalWeather, Simulator, LineSplitter, distanceM, bearingDeg };
   if (typeof module !== 'undefined' && module.exports) { module.exports = exported; return; }
 
   // ============================================================================================== browser part
@@ -611,6 +624,42 @@
     if (gpx) gpx.onclick = (e) => { e.preventDefault(); downloadGpx(); };
   }
 
+  // Tracker firmware: newer one on the site? (checked once per board, shown under "Firmware" in the Link panel)
+  const SITE = /github\.io$/.test(location.hostname) ? new URL('../', location.href).href : 'https://lstux.github.io/FPVTools/';
+  let fwIndex = null, fwIndexAsked = false, fwShownFor = null;
+  function checkFirmware(s) {
+    const h = s.hello;
+    if (!h || !h.fw) return;
+    if (!fwIndexAsked) {
+      fwIndexAsked = true;
+      fetch(SITE + 'firmware/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { fwIndex = j; }).catch(() => {});
+    }
+    if (!fwIndex || fwShownFor === h.fw) return;
+    fwShownFor = h.fw;
+    const n = firmwareNotice(h.fw, h.chip, fwIndex);
+    let dd = document.getElementById('v-fwup');
+    if (!n) { if (dd) dd.parentNode.removeChild(dd.previousSibling), dd.remove(); return; }
+    const fwdd = document.getElementById('v-fw');
+    if (!dd && fwdd) {
+      const dt = document.createElement('dt');
+      dt.textContent = 'Update';
+      dd = document.createElement('dd');
+      dd.id = 'v-fwup';
+      fwdd.after(dt, dd);
+    }
+    if (!dd) return;
+    dd.textContent = '';
+    dd.append(`newer firmware published (${n.published}): `);
+    if (n.thmi) dd.append('on the T-HMI, Réglages → Mise à jour, or ');
+    const a = document.createElement('a');
+    a.href = SITE + 'flasher.html';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'flash it over USB';
+    dd.append(a);
+    state.logConsole('raw', `Newer tracker firmware on the site: ${n.published} (this board: ${h.fw})`);
+  }
+
   function downloadGpx() {
     const rows = state.track.map(([la, lo, al]) => `<trkpt lat="${la.toFixed(7)}" lon="${lo.toFixed(7)}"><ele>${Math.round(al)}</ele></trkpt>`).join('');
     const gpx = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="esptracker web" xmlns="http://www.topografix.com/GPX/1/1">' +
@@ -662,6 +711,7 @@
         sim.start();
       }
       addUi();
+      setInterval(() => checkFirmware(state.snapshot()), 2000); // newer tracker firmware on the site?
       let gen = -1, idx = 0, cseq = 0;
       setInterval(() => {
         autoHome();

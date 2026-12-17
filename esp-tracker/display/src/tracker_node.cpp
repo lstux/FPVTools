@@ -213,7 +213,7 @@ void TrackerNode::emit(int n)
 
 void TrackerNode::sendHello()
 {
-    emit(json_hello(out_, sizeof(out_), FW_VERSION, "ESP32-S3 (T-HMI)", trk_.cfg, espnowOn_));
+    emit(json_hello(out_, sizeof(out_), FW_FULL, "ESP32-S3 (T-HMI)", trk_.cfg, espnowOn_));
 }
 
 void TrackerNode::announceAck(const char *what) { emit(json_ack(out_, sizeof(out_), what)); }
