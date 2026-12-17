@@ -31,16 +31,16 @@ bool tilepng_decode(void *work, const uint8_t *data, int len, uint8_t *raw, cons
     bool ok = false;
     *err = "";
     if (png->openRAM(const_cast<uint8_t *>(data), len, drawRow) != PNG_SUCCESS) {
-        *err = "not a PNG";
+        *err = "pas une image PNG";
     } else if (png->getWidth() != TILE_PX || png->getHeight() != TILE_PX) {
-        *err = "tile is not 256x256";
+        *err = "image pas en 256x256";
         png->close();
     } else {
         Out o = {raw, 0, png};
         int rc = png->decode(&o, 0);
         png->close();
-        if (rc != PNG_SUCCESS) *err = "PNG decode error";
-        else if (o.rows != TILE_PX) *err = "PNG truncated";
+        if (rc != PNG_SUCCESS) *err = "décodage impossible";
+        else if (o.rows != TILE_PX) *err = "image tronquée";
         else ok = true;
     }
     png->~PNG();

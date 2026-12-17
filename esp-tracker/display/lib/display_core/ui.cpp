@@ -604,7 +604,8 @@ static void pageMap(Canvas &cv, UiState &u)
     if (u.prep.on) {
         char m[72];
         int k = snprintf(m, sizeof(m), "%s", u.prep.state);
-        if (u.prep.fetched || u.prep.queued) k += snprintf(m + k, sizeof(m) - k, " · %lu gardées", (unsigned long)u.prep.fetched);
+        if (u.prep.fetched || u.prep.queued || u.prep.failed)
+            k += snprintf(m + k, sizeof(m) - k, " · %lu gardée%s", (unsigned long)u.prep.fetched, u.prep.fetched > 1 ? "s" : "");
         if (u.prep.queued) snprintf(m + k, sizeof(m) - k, " · %d en file", u.prep.queued);
         int w = Canvas::textWidth(FONT_SMALL, m) + 14;
         if (w > MAP_BTN_X - 12) w = MAP_BTN_X - 12;
@@ -612,6 +613,15 @@ static void pageMap(Canvas &cv, UiState &u)
         cv.setClip(6, CONTENT_Y + 6, w - 4, 20);
         cv.text(FONT_SMALL, 13, CONTENT_Y + 20, m, u.prep.online ? C::CYAN : C::AMBER);
         cv.setClip(0, CONTENT_Y, SCR_W, CONTENT_H);
+        if (u.prep.failed && u.prep.lastErr && u.prep.lastErr[0]) { // why the tiles do not come
+            snprintf(m, sizeof(m), "%lu échec%s : %s", (unsigned long)u.prep.failed, u.prep.failed > 1 ? "s" : "", u.prep.lastErr);
+            w = Canvas::textWidth(FONT_SMALL, m) + 14;
+            if (w > MAP_BTN_X - 12) w = MAP_BTN_X - 12;
+            cv.fillRoundRect(6, CONTENT_Y + 30, w, 20, 5, C::BLACK, 200);
+            cv.setClip(6, CONTENT_Y + 30, w - 4, 20);
+            cv.text(FONT_SMALL, 13, CONTENT_Y + 44, m, C::AMBER);
+            cv.setClip(0, CONTENT_Y, SCR_W, CONTENT_H);
+        }
     } else if (!u.sdOk || u.tilesFound == 0) {
         const char *m = !u.sdOk ? "Pas de carte SD" : "Pas de tuiles ici";
         cv.fillRoundRect(6, CONTENT_Y + 6, Canvas::textWidth(FONT_SMALL, m) + 14, 20, 5, C::BLACK, 190);

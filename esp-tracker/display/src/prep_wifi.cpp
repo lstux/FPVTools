@@ -19,6 +19,8 @@ static volatile bool active = false;
 static char ssidCopy[33] = "";
 static uint32_t enteredAt = 0;
 static char stateText[64] = "";
+static char lastErr[48] = "";          // why the last tile failed (under `lock`), shown on the map
+static char errText[48] = "";          // copy for the UI (main loop)
 static char tmpl[200] = "";            // tile URL template (tile_template), under `lock`
 static bool lightTheme = false;        // {theme} = light, and themed tiles go to /tiles_light
 
@@ -118,6 +120,7 @@ static void downloadTask(void *)
         const char *root = tile_themed(tm) ? (light ? "/tiles_light" : "/tiles_dark") : TILE_PREP_DIR;
         bool ok = false;
         int code = -1;
+        char why[48] = "adresse invalide";
         bool began = strncmp(url, "https://", 8) == 0 ? http.begin(tls, url) : http.begin(plain, url);
         if (began) {
             code = http.GET();
@@ -125,11 +128,18 @@ static void downloadTask(void *)
                 BufStream body;
                 http.writeToStream(&body);
                 const char *err = "";
-                if (!body.overflow && body.len > 0 && tilepng_decode(pngWork, pngBuf, (int)body.len, rawBuf, &err))
-                    ok = writeTile(t, root);
+                if (body.overflow) snprintf(why, sizeof(why), "tuile trop grosse");
+                else if (body.len == 0) snprintf(why, sizeof(why), "réponse vide");
+                else if (!tilepng_decode(pngWork, pngBuf, (int)body.len, rawBuf, &err)) snprintf(why, sizeof(why), "%s", err);
+                else if (!(ok = writeTile(t, root))) snprintf(why, sizeof(why), "écriture SD impossible");
+            } else if (code > 0) {
+                snprintf(why, sizeof(why), "HTTP %d", code);
+            } else {
+                snprintf(why, sizeof(why), "réseau : %s", HTTPClient::errorToString(code).c_str());
             }
             http.end();
         }
+        if (!ok) Serial.printf("preparation : %s -> %s\n", url, why);
         xSemaphoreTake(lock, portMAX_DELAY);
         queue.done(t, ok, millis());
         if (code == 403 || code == 418 || code == 429) {
@@ -138,6 +148,7 @@ static void downloadTask(void *)
             queue.stop(why);
         }
         if (ok && doneCount < DONE_MAX) doneTiles[doneCount++] = t;
+        if (!ok) snprintf(lastErr, sizeof(lastErr), "%s", why);
         xSemaphoreGive(lock);
         vTaskDelay(pdMS_TO_TICKS(ok ? 50 : 500)); // one request at a time, never in a tight loop
     }
@@ -165,6 +176,7 @@ bool prep_enter(const char *ssid, const char *pass, const char *urlTemplate)
     WiFi.begin(ssid, pass);
     xSemaphoreTake(lock, portMAX_DELAY);
     queue.reset();
+    lastErr[0] = 0;
     doneCount = 0;
     xSemaphoreGive(lock);
     enteredAt = millis();
@@ -209,6 +221,8 @@ void prep_poll(uint32_t now, PrepView &view)
     xSemaphoreTake(lock, portMAX_DELAY);
     for (int i = 0; i < doneCount; ++i) cache->forget(doneTiles[i].z, doneTiles[i].x, doneTiles[i].y);
     doneCount = 0;
+    snprintf(errText, sizeof(errText), "%s", lastErr);
+    view.lastErr = errText;
     view.fetched = queue.fetched;
     view.failed = queue.failed;
     view.queued = queue.queued();
