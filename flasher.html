@@ -194,7 +194,7 @@ table.pins th{color:var(--mut); font-weight:700}
 
   <details class="cat sec" id="manuel">
     <summary><span class="ic" aria-hidden="true">📦</span><span class="nm">Fichiers et ligne de commande</span></summary>
-    <p>Sans navigateur compatible, ou pour vérifier ce que tu installes. <code>factory.bin</code> est complet (à écrire à l'adresse 0), <code>firmware.bin</code> est l'application seule (adresse 0x10000, pour une mise à jour qui garde le reste).</p>
+    <p>Sans navigateur compatible, ou pour vérifier ce que tu installes. Le bouton d'installation écrit chaque morceau à son adresse : la carte garde ses réglages (UID, Wi-Fi, calibration), sauf si tu coches « Effacer ». <code>factory.bin</code> est l'image complète, à écrire à l'adresse 0 : elle <b>efface les réglages</b>. <code>firmware.bin</code> est l'application seule (adresse 0x10000, mise à jour qui garde tout).</p>
     <ul class="links" id="files"></ul>
     <p id="cli"></p>
   </details>
@@ -295,7 +295,10 @@ table.pins th{color:var(--mut); font-weight:700}
     var b0=boards[0];
     cli.textContent="";
     cli.appendChild(document.createTextNode("Avec esptool : "));
-    var c=el("code",null,"esptool.py --chip "+b0.chip+" write_flash 0x0 factory.bin"); cli.appendChild(c);
+    var c=el("code",null,"esptool.py --chip "+b0.chip+" write_flash 0x10000 firmware.bin"); cli.appendChild(c);
+    cli.appendChild(document.createTextNode(" (garde les réglages), ou "));
+    cli.appendChild(el("code",null,"write_flash 0x0 factory.bin"));
+    cli.appendChild(document.createTextNode(" pour une carte neuve ou à remettre à zéro."));
     if(idx.built) document.getElementById("built").textContent="Compilé le "+idx.built.slice(0,10)+" (commit "+idx.commit+").";
     /* ?board=esp32c3 : présélection (lien depuis la doc) */
     var m=/[?&]board=([\w]+)/.exec(location.search);

@@ -87,7 +87,8 @@ One request at a time, an identifying User-Agent, a tile is kept once stored. If
 ## Flash
 
 * **From the browser:** the project web site's *Flasher* page ([`flasher.html`](../../flasher.html), published by
-  GitHub Actions), board "Écran LilyGO T-HMI". Chrome, Edge or Opera.
+  GitHub Actions), board "Écran LilyGO T-HMI". Chrome, Edge or Opera. It writes each part at its address, so the
+  board keeps its settings (UID, Wi-Fi, touch calibration) unless you tick *Erase* in the installer.
 * **Or build it:** `cd esp-tracker/display && pio run -e thmi -t upload`. If the board is not seen, hold BOOT,
   press RST, release BOOT, try again, then press RST after flashing.
 
