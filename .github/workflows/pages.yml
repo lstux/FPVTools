@@ -46,7 +46,7 @@ jobs:
       - name: Écran T-HMI (PC) et syntaxe du code Arduino
         run: make -C esp-tracker/display/tests test syntax
       - name: Cockpit web autonome (Node)
-        run: node --test esp-tracker/webapp/tests/station.test.js
+        run: node --test esp-tracker/webapp/tests/station.test.js esp-tracker/webapp/tests/flightlog.test.js
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

@@ -13,13 +13,14 @@ rm -rf "${OUT}"; mkdir -p "${OUT}"
 cp -R "${STATIC}" "${OUT}/static"
 rm -f "${OUT}/static/index.html"; find "${OUT}/static" -name "__pycache__" -prune -exec rm -rf {} +
 cp "${HERE}/station-local.js" "${OUT}/static/station.js"
+cp "${HERE}/flightlog.js" "${OUT}/static/flightlog.js"
 mkdir -p "${OUT}/static/vendor"
 cp -R "${HERE}/vendor/esp-usb-serial" "${OUT}/static/vendor/"
 cp "${HERE}/manifest.webmanifest" "${HERE}/icon.svg" "${HERE}/icon-192.png" "${HERE}/icon-512.png" "${OUT}/"
 
 # index.html: same page as the backend's, with the PWA bits where the <!--pwa--> marker is
 grep -q '<!--pwa-->' "${STATIC}/../static/index.html" || { echo "marker <!--pwa--> missing in index.html" >&2; exit 1; }
-PWA='<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>'
+PWA='<script src="static/flightlog.js"></script><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>'
 sed "s#<!--pwa-->#${PWA}#" "${STATIC}/index.html" | sed 's#<title>ESP Tracker ground station</title>#<title>ESP Tracker cockpit</title>#' > "${OUT}/index.html"
 
 # service worker: every file of the app, and a version that changes with the content

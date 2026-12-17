@@ -36,6 +36,25 @@ to a board it was allowed to use, and keeps the screen on while connected.
 **Home:** with no home set, the app takes the drone's position the first time it has a good GPS fix while disarmed
 (it sits next to you before take-off). *Tracker → Use this device* sets it to the phone's position instead.
 
+## Flight recordings
+
+Each flight is recorded in the browser by itself: from arming to 10 s after disarming or losing the telemetry
+(re-arming within those 10 s continues the same flight), 5 rows per second, kept in IndexedDB on the phone (about
+0.5 MB for 10 minutes; the app asks Chrome not to clear it when space runs low). The **Flights** box at the top left
+shows `REC 1:23` while recording and opens the list:
+
+* date, duration, max distance, max height, max speed, mAh used;
+* **CSV**: the same columns as the T-HMI's `/fpvlog/NNNN.csv` (plus the home position at the end), so the files go both
+  ways; **GPX** with the time of each point;
+* **Replay**: the whole cockpit (HUD, map with the trail, readouts) shows the flight again, with play / pause, a time
+  slider and 1× to 16×; **Live** goes back to the link (the recording of a live flight goes on meanwhile);
+* **Import CSV…**: T-HMI logs (from its SD card) or files exported here, to replay them the same way. The T-HMI has no
+  clock and does not know the home position: its flights are dated at import and shown with the distance to home
+  only;
+* the *Record each flight* box turns the recording off.
+
+Not in the backend's page (the Python ground station): there the GPX of the current flight stays the way out.
+
 ## What differs from the backend
 
 * No goggles video from the ground station (there is none). *Display → Video → Camera on this device* can show a
@@ -56,5 +75,9 @@ to a board it was allowed to use, and keeps the screen on while connected.
   command checks, the simulator. `app.js`, `hud.js`, the page and the styles are the backend's, unchanged.
 * `build.sh <out>`: assembles the app (backend's page + this transport + manifest, icons, service worker, USB drivers).
 * `sw.js`: service worker (offline app). `vendor/esp-usb-serial/`: from ESP Web Tools, Apache-2.0.
+* `flightlog.js`: flight recordings (recorder, CSV / GPX, replay, IndexedDB store, Flights box); loaded before
+  `station.js`, which feeds it each snapshot and shows its replay frames instead of the live ones.
+* `tests/flightlog.test.js`: recorder (start, stop, re-arming, lost telemetry), CSV round trip and T-HMI files, GPX,
+  replay snapshots compared with the live ones.
 * `tests/station.test.js`: `node --test esp-tracker/webapp/tests/station.test.js` (state rebuilt from the firmware's
   event fixtures, weather identical to the Python backend's on the sample answer, commands, simulator).
